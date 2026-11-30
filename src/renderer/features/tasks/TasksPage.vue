@@ -8,9 +8,8 @@ import { TASK_PRIORITIES, TASK_PRIORITY } from '../../../shared/registry.js';
 import { TASK_RECURRENCE_FREQUENCIES } from '../../../shared/taskRecurrence.js';
 import { useAppStore } from '../../app/appStore.js';
 import PageHeading from '../../ui/PageHeading.vue';
-import TaskDialog from '../calendar/components/TaskDialog.vue';
+import TaskDialog from './components/TaskDialog.vue';
 import { useTaskWorkspace } from './useTaskWorkspace.js';
-import '../calendar/calendar.css';
 import './tasks.css';
 
 const app = useAppStore();

@@ -37,6 +37,27 @@ export function readDatabaseAppearance(connection) {
   return startupAppearance(Object.fromEntries(rows.map(({ key, value }) => [key, value])));
 }
 
+export class StartupAppearanceState {
+  #appearance = startupAppearance();
+
+  constructor({ database, userData, logger = console }) {
+    Object.assign(this, { database, userData, logger });
+  }
+
+  get() { return this.#appearance; }
+
+  refresh() {
+    try {
+      if (!this.database.connectionState.ready) {
+        this.#appearance = readCachedAppearance(this.userData) ?? startupAppearance();
+        return;
+      }
+      this.#appearance = readDatabaseAppearance(this.database.connection);
+      saveStartupAppearance(this.userData, this.#appearance);
+    } catch (error) { this.logger.error('Cannot refresh startup appearance.', error); }
+  }
+}
+
 export function isStartupDatabasePath(filePath, userData, platform = process.platform) {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   if (typeof filePath !== 'string' || !paths.isAbsolute(filePath) || /^[\\/]{2}/.test(filePath)) return false;

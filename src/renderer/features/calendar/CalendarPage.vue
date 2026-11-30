@@ -1,12 +1,12 @@
 <script setup>
-import { onBeforeUnmount, shallowRef, watch } from 'vue';
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router';
+import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 import { CalendarDays, RefreshCw } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
 import PageHeading from '../../ui/PageHeading.vue';
 import MonthCalendar from './components/MonthCalendar.vue';
 import CalendarDayLists from './components/CalendarDayLists.vue';
-import TaskDialog from './components/TaskDialog.vue';
+import TaskDialog from '../tasks/components/TaskDialog.vue';
+import { useTaskDialogSession } from '../tasks/useTaskDialogSession.js';
 import { useCalendar } from './useCalendar.js';
 import { useCalendarTaskRoute } from './useCalendarTaskRoute.js';
 import { useAppStore } from '../../app/appStore.js';
@@ -16,28 +16,20 @@ const app = useAppStore();
 const route = useRoute();
 const calendar = useCalendar();
 const {
-  today, month, selectedDate, grid, instructions, tasks, checkpoints, plans, planCheckpoints, ready, generation,
+  today, month, selectedDate, grid, instructions, tasks, checkpoints, plans, planCheckpoints, ready,
   monthLoading, dayLoading, monthError, dayError, taskError, busyTaskId,
 } = calendar;
-const editing = shallowRef(null);
-const editor = shallowRef(null);
-
-function newTask() { taskNavigation.cancelPending(); editing.value = { task: null, date: selectedDate.value, generation: generation.value }; }
-function editTask(task) { taskNavigation.cancelPending(); editing.value = { task, date: task.date, generation: generation.value }; }
-function closeTask(nextDate) {
-  taskNavigation.cancelPending();
-  editing.value = null;
-  if (nextDate) calendar.selectDate(nextDate);
-}
-function canLeave() { return editor.value?.requestClose() ?? true; }
-const taskNavigation = useCalendarTaskRoute({ app, route, calendar, editing, requestClose: canLeave });
+const session = useTaskDialogSession({
+  app,
+  newDate: () => selectedDate.value,
+  onLocalAction: () => taskNavigation.cancelPending(),
+  onMovedDate: calendar.selectDate,
+});
+const { editing, editor, newTask, editTask, closeTask } = session;
+const taskNavigation = useCalendarTaskRoute({ app, route, calendar, session });
 const { error: navigationError, loading: openingTask } = taskNavigation;
 
-onBeforeRouteLeave(canLeave);
 onBeforeRouteUpdate(taskNavigation.guardRouteUpdate);
-const unregister = app.registerUnsavedGuard(canLeave);
-watch(generation, () => { editing.value = null; });
-onBeforeUnmount(unregister);
 </script>
 
 <template>

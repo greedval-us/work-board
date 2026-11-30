@@ -1,5 +1,4 @@
 import { APP_APPEARANCE_STYLES, DEFAULT_SETTINGS } from '../../shared/constants/settings.js';
-import { normalizeSearch } from '../../shared/registry.js';
 import { validateTheme, validateTypography } from '../../shared/settings.js';
 import { ValidationError } from '../../shared/errors.js';
 
@@ -10,11 +9,6 @@ const TYPOGRAPHY_KEY = 'typography';
 const PLANNING_ENABLED_KEY = 'planningEnabled';
 const OFFICE_KEY = 'office';
 const readPlanningEnabled = value => value === undefined ? DEFAULT_SETTINGS.planningEnabled : value === 'true';
-const CONTROL_OPTION_COLUMNS = Object.freeze({
-  documentType: ['document_type', 'document_type_search'],
-  source: ['source'],
-  executor: ['executor', 'executor_search'],
-});
 
 function readTypography(value) {
   if (value !== undefined) {
@@ -94,31 +88,12 @@ export class SettingsRepository {
     });
   }
 
-  updateRegistry(change, renamedOption) {
-    return this.database.transaction(() => {
-      const settings = this.get();
-      const changes = change(settings);
-      const { registryOptions = {}, executorContacts, office } = changes;
-      for (const [field, options] of Object.entries(registryOptions)) {
-        this.#set(registryOptionKey(field), JSON.stringify(options));
-      }
-      if (executorContacts !== undefined) this.#set(EXECUTOR_CONTACTS_KEY, JSON.stringify(executorContacts));
-      if (office !== undefined) this.#set(OFFICE_KEY, office);
-      if (renamedOption) this.#renameControlOption(renamedOption);
-      return { ...settings, ...changes, registryOptions: { ...settings.registryOptions, ...registryOptions } };
-    });
-  }
-
-  #renameControlOption({ field, previousValue, value }) {
-    if (previousValue === value || !Object.hasOwn(CONTROL_OPTION_COLUMNS, field)) return;
-    const columns = CONTROL_OPTION_COLUMNS[field];
-    const assignments = columns.map(column => `${column} = ?`).join(', ');
-    const values = columns.length === 2 ? [value, normalizeSearch(value)] : [value];
-    const updatedAt = new Date().toISOString();
-    for (const table of ['instructions', 'plans']) {
-      this.database.connection.prepare(`UPDATE ${table} SET ${assignments}, updated_at = ? WHERE ${columns[0]} = ?`)
-        .run(...values, updatedAt, previousValue);
+  saveRegistry({ registryOptions = {}, executorContacts, office }) {
+    for (const [field, options] of Object.entries(registryOptions)) {
+      this.#set(registryOptionKey(field), JSON.stringify(options));
     }
+    if (executorContacts !== undefined) this.#set(EXECUTOR_CONTACTS_KEY, JSON.stringify(executorContacts));
+    if (office !== undefined) this.#set(OFFICE_KEY, office);
   }
 
   #set(key, value) {

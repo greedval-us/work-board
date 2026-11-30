@@ -2,6 +2,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { controlPeriodForDate, listControlCheckpoints } from '../../../../shared/controlSchedule.js';
 import { addCalendarDays, formatDate, isDate } from '../../../../shared/dates.js';
 import { CALENDAR_MONTHS } from '../../../ui/calendarLabels.js';
+import { setSchedulePeriodDate } from './controlScheduleDraft.js';
 import { inControlPeriod } from './controlScheduleView.js';
 
 const PERIODS_PER_PAGE = 12;
@@ -71,13 +72,13 @@ export function useControlSchedulePeriods(schedule, props, { recurring, showMont
     const date = input.value;
     if (props.disabled || input.validity?.badInput || (date && (!isDate(date) || date < period.min || date > period.max))) return;
     if (date === period.date && !period.multiple) return;
-    schedule.value = { ...schedule.value, periodDates: { ...schedule.value.periodDates, [period.start]: date } };
+    schedule.value = setSchedulePeriodDate(schedule.value, period.start, date);
     if (date) showMonth(date.slice(0, 7));
   }
 
   function clearOutsidePeriod(start) {
     if (props.disabled) return;
-    schedule.value = { ...schedule.value, periodDates: { ...schedule.value.periodDates, [start]: '' } };
+    schedule.value = setSchedulePeriodDate(schedule.value, start, '');
   }
 
   watch(() => schedule.value.frequency, () => { pageAnchor.value = ''; });

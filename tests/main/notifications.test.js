@@ -26,6 +26,7 @@ function fixture(t) {
   const instructions = new InstructionRepository(database);
   const plans = new PlanRepository(database);
   const settings = new SettingsRepository(database);
+  const settingsService = new SettingsService({ database, repository: settings, instructions, plans });
   const tasks = new TaskRepository(database);
   let today = '2026-11-12';
   const service = new NotificationService({
@@ -36,7 +37,8 @@ function fixture(t) {
     controlDate: '2026-10-01', instructionNumber: '12/А', title: 'Указание',
     executor: 'Иванов', deadline: '2026-11-12', ...changes,
   });
-  return { database, directory, filePath, instructions, tasks, plans, service, instruction, setToday: value => { today = value; } };
+  return { database, directory, filePath, instructions, tasks, plans, service, settingsService, instruction,
+    setToday: value => { today = value; } };
 }
 
 const reference = item => ({ id: item.id, occurrence: item.occurrence });
@@ -73,7 +75,7 @@ test('planning reminders keep separate receipts and follow moves, marks, closure
 });
 
 test('closing a control via IPC removes its deadline and checkpoints from the calendar and reminders', async t => {
-  const { database, instructions, tasks, service, instruction } = fixture(t);
+  const { database, instructions, tasks, service, settingsService, instruction } = fixture(t);
   const item = instruction({ controlSchedule: { frequency: 'daily', firstDate: '2026-11-11' } });
   const calendar = new CalendarService(instructions, tasks);
   const task = tasks.create({ title: 'Независимая задача', date: '2026-11-12' });
@@ -82,7 +84,7 @@ test('closing a control via IPC removes its deadline and checkpoints from the ca
   const reminderSnapshots = [];
   const manager = new IPCManager({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), removeHandler: channel => handlers.delete(channel) },
-    database, appService: { getInfo: () => ({}) }, settingsService: new SettingsService(new SettingsRepository(database)),
+    database, appService: { getInfo: () => ({}) }, settingsService,
     recordServices: { instructions: new RecordService({ database, repository: instructions }) },
     calendar, notifications: service, getWindow: () => window, logger: { error() {} },
     onDataChanged: () => reminderSnapshots.push(service.list().items.map(row => row.kind)),
@@ -137,7 +139,7 @@ test('enabling planning and mutating plan rows refreshes reminders immediately t
   const snapshots = [];
   const manager = new IPCManager({
     ipcMain: { handle: (name, fn) => handlers.set(name, fn), removeHandler: name => handlers.delete(name) },
-    database: f.database, appService: {}, settingsService: new SettingsService(new SettingsRepository(f.database)),
+    database: f.database, appService: {}, settingsService: f.settingsService,
     recordServices: { plans: new PlanningService({ database: f.database, repository: f.plans }) },
     getWindow: () => window, onDataChanged: () => snapshots.push(f.service.list().items.map(item => item.date)),
   });
@@ -402,7 +404,7 @@ test('notification IPC rejects stale databases and untrusted frames before ackno
   const manager = new IPCManager({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), removeHandler: channel => handlers.delete(channel) },
     database: f.database, appService: { getInfo: () => ({}) },
-    settingsService: new SettingsService(new SettingsRepository(f.database)),
+    settingsService: f.settingsService,
     recordServices: {}, notifications: f.service, getWindow: () => window, logger: { error() {} },
   });
   manager.init(); t.after(() => manager.shutdown());

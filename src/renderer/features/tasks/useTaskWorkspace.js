@@ -1,5 +1,4 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
-import { onBeforeRouteLeave } from 'vue-router';
 import { localDate } from '../../../shared/dates.js';
 import { useAppStore } from '../../app/appStore.js';
 import { errorMessage } from '../../infrastructure/errorMessage.js';
@@ -7,10 +6,11 @@ import { createRequestChannel } from '../../infrastructure/requestScope.js';
 import { millisecondsUntilTomorrow } from '../../ui/calendarDates.js';
 import { taskService } from './TaskService.js';
 import { useTaskActions } from './taskStore.js';
+import { useTaskDialogSession } from './useTaskDialogSession.js';
 
 export function useTaskWorkspace({
   app = useAppStore(), taskStore, service = taskService,
-  now = () => new Date(), trackDate = true, registerRouteLeave = onBeforeRouteLeave,
+  now = () => new Date(), trackDate = true, registerRouteLeave,
 } = {}) {
   const taskActions = useTaskActions(taskStore);
   const ready = computed(() => Boolean(app.database?.ready));
@@ -21,9 +21,12 @@ export function useTaskWorkspace({
   const tasks = shallowRef([]);
   const loading = shallowRef(false);
   const error = shallowRef('');
-  const editing = shallowRef(null);
-  const editor = shallowRef(null);
   const requests = createRequestChannel();
+  const { editing, editor, newTask, editTask, closeTask } = useTaskDialogSession({
+    app, registerRouteLeave,
+    newDate: () => month.value && month.value !== today.value.slice(0, 7) ? `${month.value}-01` : today.value,
+    onMovedDate(date) { if (month.value) month.value = date.slice(0, 7); },
+  });
 
   function canUseDatabase() { return ready.value && !app.databaseSwitching; }
   function requestKey() { return JSON.stringify([generation.value, app.revision, query.value]); }
@@ -61,29 +64,8 @@ export function useTaskWorkspace({
     const [available, source, switching, selection] = state;
     const [wasAvailable, previousSource, wasSwitching, previousSelection] = previous;
     if (available !== wasAvailable || source !== previousSource || switching !== wasSwitching || selection !== previousSelection) resetList();
-    if (!available || source !== previousSource) editing.value = null;
     if (available && !switching) void refresh();
   }, { immediate: true, flush: 'sync' });
-
-  function newTask() {
-    if (!canUseDatabase()) return;
-    const date = month.value && month.value !== today.value.slice(0, 7) ? `${month.value}-01` : today.value;
-    editing.value = { task: null, date, generation: generation.value };
-  }
-
-  function editTask(task) {
-    if (!canUseDatabase()) return;
-    editing.value = { task, date: task.date, generation: generation.value };
-  }
-
-  function closeTask(nextDate) {
-    editing.value = null;
-    if (nextDate && month.value) month.value = nextDate.slice(0, 7);
-  }
-
-  function canLeave() { return editor.value?.requestClose() ?? true; }
-  registerRouteLeave(canLeave);
-  const unregister = app.registerUnsavedGuard(canLeave);
 
   let timer;
   const focusTarget = globalThis.window;
@@ -99,7 +81,6 @@ export function useTaskWorkspace({
   }
   onScopeDispose(() => {
     requests.dispose();
-    unregister();
     clearTimeout(timer);
     focusTarget?.removeEventListener?.('focus', scheduleDate);
   });

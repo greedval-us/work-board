@@ -1,6 +1,6 @@
 import { IPC_CHANNELS as channels } from '../../shared/ipc/channels.js';
 import { ENTITY_TYPES } from '../../shared/constants/entities.js';
-import { AppError } from '../errors/AppError.js';
+import { guardDatabaseRequest } from './guardDatabaseRequest.js';
 
 const RECORD_OPERATIONS = Object.freeze(['list', 'get', 'create', 'update', 'remove']);
 
@@ -10,11 +10,7 @@ export class BusinessHandler {
   }
 
   guarded(operation) {
-    return (payload) => {
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new AppError('Некорректный запрос.', 'VALIDATION');
-      this.database.assertGeneration(payload.generation);
-      return operation(payload);
-    };
+    return guardDatabaseRequest(this.database, operation);
   }
 
   requests() {

@@ -1,0 +1,7 @@
+.calendar-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--grouped); color: var(--text); font: inherit; font-size: calc(12px + var(--app-font-offset)); font-weight: 550; line-height: 1.4; text-align: center; }
+.calendar-button:hover { background: var(--raised); }
+.calendar-button-primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.calendar-button-primary:hover { background: var(--accent); filter: brightness(.94); }
+.calendar-icon-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--grouped); color: var(--muted); }
+.calendar-icon-button:hover { background: var(--raised); color: var(--text); }
+.calendar-task-error { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; color: var(--error); background: var(--error-surface); font-size: calc(12px + var(--app-font-offset)); }

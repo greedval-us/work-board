@@ -18,7 +18,8 @@ const defaultTypography = { fontFamily: 'inter', fontSize: 14 };
 const defaultSettings = { theme: 'light', appearanceStyle: 'standard', typography: defaultTypography, planningEnabled: false, registryOptions: emptyRegistryOptions, executorContacts: [], office: '' };
 
 function settingsFor(database) {
-  return new SettingsService(new SettingsRepository(database));
+  return new SettingsService({ database, repository: new SettingsRepository(database),
+    instructions: new InstructionRepository(database), plans: new PlanRepository(database) });
 }
 
 function fixture(t) {
@@ -367,6 +368,29 @@ test('a rejected instruction update rolls back the option rename and contact upd
   assert.throws(() => settings.updateRegistryOption('executor', 'Иванов', 'Петров'), /instruction rename failed/);
   assert.deepEqual(settings.get(), before);
   assert.deepEqual(instructions.get(instruction.id), instruction);
+});
+
+test('a rejected plan update rolls back settings, contacts and the preceding instruction update', (t) => {
+  const { database } = fixture(t);
+  database.open();
+  const settings = settingsFor(database);
+  const instructions = new InstructionRepository(database);
+  const plans = new PlanRepository(database);
+  settings.addRegistryOption('department', 'Канцелярия');
+  const before = settings.addRegistryOption('executor', 'Иванов', { department: 'Канцелярия' });
+  const base = {
+    controlDate: '2026-11-10', deadline: '2026-11-12', title: 'Проверить отчёт', executor: 'Иванов',
+  };
+  const instruction = instructions.create({ ...base, instructionNumber: '1' });
+  const plan = plans.create({ ...base, instructionNumber: 'П-1', planItem: 'п. 1' });
+  database.connection.exec(`CREATE TRIGGER fail_plan_rename BEFORE UPDATE OF executor ON plans
+    WHEN EXISTS (SELECT 1 FROM instructions WHERE instruction_number = '1' AND executor = NEW.executor)
+    BEGIN SELECT RAISE(ABORT, 'plan rename failed after instruction rename'); END`);
+
+  assert.throws(() => settings.updateRegistryOption('executor', 'Иванов', 'Петров'), /plan rename failed after instruction rename/);
+  assert.deepEqual(settings.get(), before);
+  assert.deepEqual(instructions.get(instruction.id), instruction);
+  assert.deepEqual(plans.get(plan.id), plan);
 });
 
 test('invalid, duplicate, or stale registry option changes leave settings intact', (t) => {

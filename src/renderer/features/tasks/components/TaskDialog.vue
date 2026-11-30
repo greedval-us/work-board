@@ -7,6 +7,8 @@ import { formatDate } from '../../../../shared/dates.js';
 import TaskConfirmationDialog from './TaskConfirmationDialog.vue';
 import TaskRecurrenceEditor from './TaskRecurrenceEditor.vue';
 import { useTaskEditor } from '../useTaskEditor.js';
+import '../taskControls.css';
+import '../taskEditor.css';
 import { createDialogMotion } from '../../../ui/dialogMotion.js';
 
 const props = defineProps({

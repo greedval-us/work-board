@@ -80,11 +80,28 @@ test('the tasks editor uses the selected date and guards both navigation and dat
 
   app.database = { ready: true, generation: 2 };
   assert.equal(workspace.editing.value, null);
+  assert.equal(appGuard()(), true);
   workspace.closeTask('2027-01-04');
   assert.equal(workspace.month.value, '2027-01');
 
   scope.stop();
   assert.equal(appGuard(), undefined);
+});
+
+test('temporarily blocking database actions keeps the current draft until the database is unavailable', t => {
+  const { app, workspace, appGuard } = fixture(t, async () => []);
+  workspace.newTask();
+  const draft = workspace.editing.value;
+  workspace.editor.value = { requestClose: () => false };
+
+  app.databaseSwitching = true;
+  workspace.editTask({ id: 3, date: '2026-11-29' });
+  assert.equal(workspace.editing.value, draft);
+  assert.equal(appGuard()(), false);
+
+  app.database = { ready: false, generation: 1 };
+  assert.equal(workspace.editing.value, null);
+  assert.equal(appGuard()(), true);
 });
 
 test('the task list opens independently and shares pending writes with the calendar', async t => {

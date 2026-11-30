@@ -76,22 +76,31 @@ test('application lock allows only safe requests and ignores activity from child
   const webContents = { mainFrame: {} };
   const event = { sender: webContents, senderFrame: webContents.mainFrame };
   const updates = [];
+  const lockChecks = new Set();
   let now = 0;
   const services = createApplicationServices({
     app: { getPath: () => directory }, ipcMain,
     getWindow: () => ({ isDestroyed: () => false, webContents }), logger: { error() {} },
     now: () => now, onAppLockStatusChange: status => updates.push(status),
+    appLockTimers: {
+      setInterval(check) { lockChecks.add(check); return check; },
+      clearInterval(check) { lockChecks.delete(check); },
+    },
   });
   t.after(() => { services.shutdown(); rmSync(directory, { recursive: true, force: true }); });
   const invoke = (channel, payload) => handlers.get(channel)(event, payload);
   assert.deepEqual(await invoke('app-lock:configure', { password: 'test password', timeoutMinutes: 5 }), {
     ok: true, value: { enabled: true, locked: false, timeoutMinutes: 5 },
   });
+  assert.equal(lockChecks.size, 1);
   now = 299_000;
   ipcMain.emit('app-lock:activity', event);
   now += 299_000;
   ipcMain.emit('app-lock:activity', { ...event, senderFrame: {} });
   now += 1_000;
+  lockChecks.values().next().value();
+  assert.deepEqual(updates.map(status => status.locked), [false, true]);
+  assert.equal(lockChecks.size, 0);
   assert.equal((await invoke('database:get-status')).error.code, 'APPLICATION_LOCKED');
   assert.equal((await invoke('notifications:list', { generation: 0 })).error.code, 'APPLICATION_LOCKED');
   assert.equal((await invoke('app-lock:configure', { password: '', timeoutMinutes: 5 })).error.code, 'APPLICATION_LOCKED');
@@ -100,7 +109,9 @@ test('application lock allows only safe requests and ignores activity from child
   assert.equal((await invoke('app-lock:unlock', { password: 'test password' })).value.locked, false);
   assert.equal((await invoke('database:get-status')).ok, true);
   assert.deepEqual(updates.map(status => status.locked), [false, true, false]);
+  assert.equal(lockChecks.size, 1);
   services.shutdown();
+  assert.equal(lockChecks.size, 0);
   assert.equal(ipcMain.listenerCount('app-lock:activity'), 0);
 });
 

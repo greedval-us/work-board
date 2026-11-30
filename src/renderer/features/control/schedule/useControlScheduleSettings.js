@@ -1,47 +1,12 @@
 import { computed, shallowRef, watchEffect } from 'vue';
 import {
-  controlDatesRequiringBounds, controlPeriodForDate, getControlWeekday, isScheduledDate, isValidControlDayOfMonth, isValidControlDayOfWeek,
+  controlDatesRequiringBounds, getControlWeekday, isScheduledDate, isValidControlDayOfMonth, isValidControlDayOfWeek,
   isValidControlMonthOfYear, supportsControlDayOfMonth,
 } from '../../../../shared/controlSchedule.js';
 import { isDate } from '../../../../shared/dates.js';
-import { effectiveCustomDates, firstScheduledMonth, inControlPeriod, startingMonth } from './controlScheduleView.js';
-
-function retainManualMoves(schedule) {
-  if (!schedule.moves?.length) return;
-  const manualDates = new Set(schedule.customDates);
-  const moves = new Map(schedule.moves.filter(move => manualDates.has(move.from)).map(move => [move.from, move]));
-  const predecessors = new Map([...moves.values()].map(({ from, to }) => [to, from]));
-  for (const { from, to } of moves.values()) {
-    if (moves.has(to) || !isScheduledDate(schedule, to)) continue;
-    // Restoring an original date can also block a move into that date.
-    let blocked = from;
-    while (moves.delete(blocked)) blocked = predecessors.get(blocked);
-  }
-  if (moves.size) schedule.moves = [...moves.values()];
-  else delete schedule.moves;
-}
-
-function datesForFrequency(previous, frequency) {
-  const explicit = new Set([...effectiveCustomDates(previous), ...Object.values(previous.periodDates ?? {}).filter(Boolean)]);
-  const dates = [...explicit].sort();
-  if (frequency === 'custom') return { customDates: dates };
-  if (!frequency) return { customDates: [] };
-
-  const byPeriod = new Map();
-  for (const date of dates) {
-    const { start } = controlPeriodForDate(frequency, date);
-    const assigned = byPeriod.get(start) ?? [];
-    assigned.push(date);
-    byPeriod.set(start, assigned);
-  }
-  const periodDates = {};
-  const customDates = [];
-  for (const [start, assigned] of byPeriod) {
-    if (assigned.length === 1) periodDates[start] = assigned[0];
-    else customDates.push(...assigned);
-  }
-  return { customDates, periodDates };
-}
+import { addScheduleCustomDate, changeScheduleFirstDate, changeScheduleFrequency, changeScheduleOverride,
+  effectiveCustomDates, removeScheduleCustomDate } from './controlScheduleDraft.js';
+import { firstScheduledMonth, inControlPeriod, startingMonth } from './controlScheduleView.js';
 
 export function useControlScheduleSettings(schedule, props, { customDateInput, showMonth, onRemoveDate }) {
   const customDate = shallowRef('');
@@ -69,7 +34,7 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
 
   function selectFrequency(frequency) {
     if (props.disabled || frequency === schedule.value.frequency) return;
-    const updated = { frequency, firstDate: '', ...datesForFrequency(schedule.value, frequency), marks: schedule.value.marks };
+    const updated = changeScheduleFrequency(schedule.value, frequency);
     savedRule.value = false;
     schedule.value = updated;
     customDate.value = '';
@@ -78,8 +43,7 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
 
   function selectFirstDate(date) {
     if (props.disabled || date === schedule.value.firstDate) return;
-    const updated = { ...schedule.value, firstDate: date };
-    retainManualMoves(updated);
+    const updated = changeScheduleFirstDate(schedule.value, date);
     schedule.value = updated;
     showFirstScheduledMonth(updated);
   }
@@ -106,13 +70,8 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
   }
 
   function setRecurrenceOverride(field, value, automaticValue) {
-    const previous = schedule.value;
-    if (value === previous[field]) return;
-    const anchorChanged = (value ?? automaticValue) !== (previous[field] ?? automaticValue);
-    const updated = { ...previous };
-    if (value === undefined) delete updated[field];
-    else updated[field] = value;
-    if (anchorChanged) retainManualMoves(updated);
+    const { schedule: updated, anchorChanged } = changeScheduleOverride(schedule.value, field, value, automaticValue);
+    if (updated === schedule.value) return;
     schedule.value = updated;
     if (anchorChanged) showFirstScheduledMonth(updated);
   }
@@ -120,7 +79,7 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
   function addCustomDate() {
     if (!canAddDate.value) return;
     const date = customDate.value;
-    schedule.value = { ...schedule.value, customDates: [...schedule.value.customDates, date].sort() };
+    schedule.value = addScheduleCustomDate(schedule.value, date);
     customDate.value = '';
     showMonth(date.slice(0, 7));
     customDateInput.value?.focus();
@@ -128,13 +87,7 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
 
   function removeCustomDate(date) {
     if (props.disabled) return;
-    const originalDate = schedule.value.moves?.find(move => move.to === date)?.from ?? date;
-    const updated = { ...schedule.value, customDates: schedule.value.customDates.filter(value => value !== originalDate) };
-    if (updated.moves && !isScheduledDate(updated, originalDate)) {
-      updated.moves = updated.moves.filter(move => move.from !== originalDate);
-      if (!updated.moves.length) delete updated.moves;
-    }
-    schedule.value = updated;
+    schedule.value = removeScheduleCustomDate(schedule.value, date);
     onRemoveDate(date);
     customDateInput.value?.focus();
   }

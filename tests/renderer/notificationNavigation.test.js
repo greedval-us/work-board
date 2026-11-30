@@ -5,26 +5,33 @@ import { effectScope, reactive, shallowRef } from 'vue';
 import { DesktopError } from '../../src/shared/errors.js';
 import { useCalendarTaskRoute } from '../../src/renderer/features/calendar/useCalendarTaskRoute.js';
 import { useRegistryRoute } from '../../src/renderer/features/registry/useRegistryRoute.js';
+import { useTaskDialogSession } from '../../src/renderer/features/tasks/useTaskDialogSession.js';
 
 const task = (id, date = '2026-11-12') => ({ id, date, title: `Задача ${id}`, completed: false });
 
 function fixture(t, query = {}, getTask = async ({ id }) => task(id)) {
   const app = reactive({ database: { ready: true, generation: 1 }, databaseSwitching: false, pendingOperations: 0,
+    registerUnsavedGuard: () => () => {},
     async withOperation(operation) { this.pendingOperations++; try { return await operation(); } finally { this.pendingOperations--; } } });
   const route = reactive({ name: 'Calendar', query });
-  const editing = shallowRef(null);
   const selectedDate = shallowRef('2026-11-01');
+  const calendar = { selectDate(date) { selectedDate.value = date; } };
   const calls = [];
   let allowClose = false;
   let closeCalls = 0;
-  const requestClose = () => { closeCalls++; return allowClose; };
   const scope = effectScope();
-  const navigation = scope.run(() => useCalendarTaskRoute({ app, route, editing, requestClose,
-    calendar: { selectDate: (date) => { selectedDate.value = date; } },
+  const session = scope.run(() => useTaskDialogSession({
+    app, newDate: () => selectedDate.value, onLocalAction: () => navigation.cancelPending(),
+    onMovedDate: calendar.selectDate, registerRouteLeave() {},
+  }));
+  const { editing, editor } = session;
+  const mountEditor = () => { editor.value = { requestClose() { closeCalls++; return allowClose; } }; };
+  const navigation = scope.run(() => useCalendarTaskRoute({ app, route, calendar, session,
     service: { getTask: (request) => { calls.push(request); return getTask(request); } },
   }));
   t.after(() => scope.stop());
-  return { app, route, editing, selectedDate, calls, navigation, scope, allowClose: () => { allowClose = true; }, closeCalls: () => closeCalls };
+  return { app, route, session, editing, selectedDate, calls, navigation, scope, mountEditor,
+    allowClose: () => { allowClose = true; }, closeCalls: () => closeCalls };
 }
 
 test('task notification selects the current task date and opens its card in the captured database', async (t) => {
@@ -45,7 +52,7 @@ test('another notification token reopens a closed task but preserves its current
   await setImmediate();
   assert.equal(state.editing.value, draft);
   assert.equal(state.calls.length, 1);
-  state.editing.value = null;
+  state.session.closeTask();
   state.route.query.notification = 'third';
   await setImmediate();
   assert.equal(state.editing.value.task.id, 7);
@@ -60,6 +67,7 @@ test('opening another occurrence of the same recurring task checks the current d
   }));
   await setImmediate();
   const draft = state.editing.value;
+  state.mountEditor();
   assert.equal(draft.date, '2026-11-12');
   assert.equal(await state.navigation.guardRouteUpdate(to, from), false);
   assert.equal(state.closeCalls(), 1);
@@ -75,14 +83,15 @@ test('opening another occurrence of the same recurring task checks the current d
 
 test('task route guard protects a different draft even when the URL already contains that task ID', async (t) => {
   const state = fixture(t);
-  state.editing.value = { task: task(9), generation: 1 };
+  state.session.editTask(task(9));
+  state.mountEditor();
   const from = { query: { task: '7', notification: 'first' } };
   const to = { query: { task: '7', notification: 'second' } };
   assert.equal(await state.navigation.guardRouteUpdate(to, from), false);
   assert.equal(state.closeCalls(), 1);
   state.allowClose();
   assert.equal(await state.navigation.guardRouteUpdate(to, from), true);
-  state.editing.value = { task: task(7), generation: 1 };
+  state.session.editTask(task(7));
   assert.equal(await state.navigation.guardRouteUpdate(to, from), true);
   assert.equal(state.closeCalls(), 2);
 });
@@ -124,8 +133,8 @@ test('a superseded token cannot open a task while its newer read is pending', as
   assert.equal(state.editing.value.task.id, 7);
 });
 
-test('a task response is ignored after route removal, a local action, or disposal', async (t) => {
-  for (const cancel of [(state) => { state.route.query = {}; }, (state) => state.navigation.cancelPending(), (state) => state.scope.stop()]) {
+test('a task response is ignored after route removal, closing the card, or disposal', async (t) => {
+  for (const cancel of [(state) => { state.route.query = {}; }, (state) => state.session.closeTask(), (state) => state.scope.stop()]) {
     const pending = Promise.withResolvers();
     const state = fixture(t, { task: '7', notification: 'first' }, () => pending.promise);
     cancel(state);
@@ -133,6 +142,20 @@ test('a task response is ignored after route removal, a local action, or disposa
     await setImmediate();
     assert.equal(state.editing.value, null);
   }
+});
+
+test('a task notification cannot replace a card opened manually while its lookup was pending', async t => {
+  const pending = Promise.withResolvers();
+  const state = fixture(t, { task: '7', date: '2026-11-16' }, () => pending.promise);
+  state.session.newTask();
+  pending.resolve(task(7, '2026-11-19'));
+  await setImmediate();
+
+  assert.deepEqual(state.editing.value, { task: null, date: '2026-11-16', generation: 1 });
+  assert.equal(state.selectedDate.value, '2026-11-16');
+  assert.equal(state.navigation.loading.value, false);
+  state.session.closeTask('2026-11-21');
+  assert.equal(state.selectedDate.value, '2026-11-21');
 });
 
 test('leaving the calendar with an inherited task query never starts another card read', async (t) => {
@@ -160,6 +183,17 @@ test('database replacement rejects an old task and waits for database switching 
   await setImmediate();
   assert.equal(state.editing.value.generation, 2);
   assert.equal(state.selectedDate.value, '2026-12-01');
+});
+
+test('losing access to a database closes the current task card even when the generation stays the same', async t => {
+  const state = fixture(t, { task: '7' });
+  await setImmediate();
+  state.mountEditor();
+  assert.equal(state.editing.value.task.id, 7);
+
+  state.app.database = { ready: false, generation: 1 };
+  assert.equal(state.editing.value, null);
+  assert.equal(state.session.requestClose(), true);
 });
 
 test('task link errors are safe and stale failures cannot replace current feedback', async (t) => {

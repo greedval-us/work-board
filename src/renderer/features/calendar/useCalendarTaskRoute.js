@@ -4,7 +4,8 @@ import { errorMessage } from '../../infrastructure/errorMessage.js';
 import { queryDate, queryId, routeGuard } from '../../infrastructure/routeQuery.js';
 import { taskService } from '../tasks/TaskService.js';
 
-export function useCalendarTaskRoute({ app, route, calendar, editing, requestClose, service = taskService }) {
+export function useCalendarTaskRoute({ app, route, calendar, session, service = taskService }) {
+  const { editing, openTask, requestClose } = session;
   const loading = shallowRef(false);
   const error = shallowRef('');
   const fields = ['task', 'date', 'notification'];
@@ -41,7 +42,7 @@ export function useCalendarTaskRoute({ app, route, calendar, editing, requestClo
       if (!task) throw new DesktopError('NOT_FOUND', 'Задача не найдена. Возможно, её удалили или изменили график.');
       if (task.id !== id || queryDate(task.date) === null || !task.date) throw new Error('Invalid task response');
       calendar.selectDate(task.date);
-      editing.value = { task, date: task.date, generation };
+      openTask(task, generation);
     } catch (cause) {
       if (current()) error.value = errorMessage(cause, 'Не удалось открыть задачу.');
     } finally { if (current()) loading.value = false; }

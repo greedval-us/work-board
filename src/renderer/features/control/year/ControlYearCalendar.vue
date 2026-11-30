@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { ChevronLeft, ChevronRight, RefreshCw, ToggleLeft, ToggleRight } from 'lucide-vue-next';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
 import { daysInMonth } from '../../../../shared/dates.js';
@@ -27,6 +27,8 @@ const onlyOverdue = shallowRef(false);
 let pinned = false;
 let insideTooltip = false;
 let closeTimer;
+let pointerPosition;
+let dismissedHover;
 
 const eventsByDate = computed(() => groupYearEvents(props.events, props.today, props.closed, onlyOverdue.value));
 
@@ -55,10 +57,21 @@ function close() {
   selected.value = null;
   pinned = false;
   insideTooltip = false;
+  dismissedHover = null;
+}
+
+function trackPointer(event) {
+  if (event.pointerType === 'touch') return;
+  pointerPosition = { x: event.clientX, y: event.clientY };
+  if (dismissedHover && (dismissedHover.x !== event.clientX || dismissedHover.y !== event.clientY)) dismissedHover = null;
 }
 
 function show(event, date) {
-  if (event.type === 'pointerenter' && tooltip.value?.contains(document.activeElement)) return;
+  if (event.type === 'pointerenter') {
+    trackPointer(event);
+    if (dismissedHover?.anchor === event.currentTarget || tooltip.value?.contains(document.activeElement)) return;
+  }
+  dismissedHover = null;
   clearTimeout(closeTimer);
   if (selected.value?.date !== date) {
     pinned = false;
@@ -67,8 +80,12 @@ function show(event, date) {
 }
 
 function closePanel(restoreFocus = false) {
-  if (restoreFocus && selected.value?.anchor.isConnected) selected.value.anchor.focus({ preventScroll: true });
+  const anchor = selected.value?.anchor;
+  if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
   close();
+  // Native dialog closure can queue pointerenter after focus restoration and
+  // Escape. Keep that stationary entry from reopening the dismissed date.
+  if (anchor && pointerPosition) dismissedHover = { anchor, ...pointerPosition };
 }
 
 function openRecord(id, checkpoint) {
@@ -95,7 +112,7 @@ function triggerKeydown(event) {
 function deferClose() {
   clearTimeout(closeTimer);
   closeTimer = setTimeout(() => {
-    if (!pinned && !insideTooltip && selected.value?.anchor !== document.activeElement && !tooltip.value?.contains(document.activeElement)) close();
+    if (selected.value && !pinned && !insideTooltip && selected.value.anchor !== document.activeElement && !tooltip.value?.contains(document.activeElement)) close();
   }, 180);
 }
 
@@ -114,7 +131,11 @@ function hoverTooltip(entered) {
 watch(() => [props.year, props.loading, props.error], close);
 watch(() => props.closed, () => { onlyOverdue.value = false; });
 watch(eventsByDate, groups => { if (selected.value && !groups.has(selected.value.date)) close(); });
-onBeforeUnmount(close);
+onMounted(() => document.addEventListener('pointermove', trackPointer, true));
+onBeforeUnmount(() => {
+  document.removeEventListener('pointermove', trackPointer, true);
+  close();
+});
 </script>
 
 <template>

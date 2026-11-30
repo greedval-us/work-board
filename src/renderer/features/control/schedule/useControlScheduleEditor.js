@@ -3,6 +3,7 @@ import { moveControlCheckpoint } from '../../../../shared/controlSchedule.js';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
 import { isDate, localDate } from '../../../../shared/dates.js';
 import { errorMessage } from '../../../infrastructure/errorMessage.js';
+import { removeScheduleMove, setScheduleMark } from './controlScheduleDraft.js';
 import { controlScheduleRows, inControlPeriod as isInControlPeriod, startingMonth } from './controlScheduleView.js';
 import { useControlScheduleSettings } from './useControlScheduleSettings.js';
 import { useControlSchedulePeriods } from './useControlSchedulePeriods.js';
@@ -83,9 +84,7 @@ export function useControlScheduleEditor(schedule, props, { section, customDateI
     if (!row.scheduled) editedHistoryDate.value = row.date;
     const draft = actualDateDraft(row);
     actualDateDrafts.value = { ...actualDateDrafts.value, [row.date]: draft };
-    const marks = schedule.value.marks.filter(mark => mark.date !== row.date);
-    if (text) marks.push({ date: row.date, text, ...(draft.explicit ? { actualDate: draft.date } : {}) });
-    schedule.value = { ...schedule.value, marks: marks.sort((left, right) => left.date.localeCompare(right.date)) };
+    schedule.value = setScheduleMark(schedule.value, row.date, text, draft.explicit ? draft.date : undefined);
   }
 
   function updatePlannedDate(date) {
@@ -118,9 +117,7 @@ export function useControlScheduleEditor(schedule, props, { section, customDateI
   async function cancelMove(row) {
     if (props.disabled || !row.originalDate) return;
     if (inControlPeriod(row.originalDate)) return moveCheckpoint(row, row.originalDate);
-    const updated = { ...schedule.value, moves: schedule.value.moves.filter(move => move.from !== row.originalDate) };
-    if (!updated.moves.length) delete updated.moves;
-    schedule.value = updated;
+    schedule.value = removeScheduleMove(schedule.value, row.originalDate);
     moveError.value = '';
     if (marksByDate.value.get(row.date)?.text.trim()) await focusMark(row.date);
     else {

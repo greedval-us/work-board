@@ -2,15 +2,10 @@ import { getNextControlCheckpoint, isControlPeriodOverridden, listControlCheckpo
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
 import { daysInMonth, isDate, localDate } from '../../../../shared/dates.js';
 import { getUrgency, INSTRUCTION_STATUS } from '../../../../shared/registry.js';
+import { effectiveCustomDates } from './controlScheduleDraft.js';
 
 export function inControlPeriod(date, { controlDate, deadline }) {
   return isDate(date) && (!controlDate || date >= controlDate) && (!deadline || date <= deadline);
-}
-
-export function effectiveCustomDates(schedule) {
-  if (!schedule.frequency) return [];
-  const moves = new Map((schedule.moves ?? []).map(move => [move.from, move.to]));
-  return schedule.customDates.map(date => moves.get(date) ?? date).filter(date => !isControlPeriodOverridden(schedule, date)).sort();
 }
 
 export function firstScheduledMonth(schedule, deadline) {

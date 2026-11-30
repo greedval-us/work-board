@@ -23,60 +23,40 @@ import { NotificationStateRepository } from './repositories/NotificationStateRep
 import { NotificationService } from './services/NotificationService.js';
 import { NativeNotificationScheduler } from './desktop/notifications/NativeNotificationScheduler.js';
 import { AppLockService } from './services/AppLockService.js';
-import { readCachedAppearance, readDatabaseAppearance, saveStartupAppearance } from './desktop/startupAppearance.js';
-import { startupAppearance } from '../shared/startupAppearance.js';
-
-const LOCK_CHECK_INTERVAL_MS = 1_000;
+import { AppLockLifecycle } from './desktop/AppLockLifecycle.js';
+import { StartupAppearanceState } from './desktop/startupAppearance.js';
 
 // Composition root: platform dependencies enter here; repositories and services
 // do not create windows or discover each other through global state.
 export function createApplicationServices({ app, ipcMain, dialog, getWindow, openPath, logger = console, nativeNotifications,
-  onNotificationOpen, onAppLockStatusChange, now, hideLegacyNotificationPreviews = false }) {
+  onNotificationOpen, onAppLockStatusChange, now, appLockTimers, hideLegacyNotificationPreviews = false }) {
   const database = new DatabaseService();
   let ipc;
   let reminderScheduler;
-  let lockCheck;
-  let lockEnabled;
   let appLock;
-  let appearance = startupAppearance();
+  let appLockLifecycle;
+  let appearance;
   const cleanup = [
-    () => clearInterval(lockCheck),
+    () => appLockLifecycle?.shutdown(),
     () => reminderScheduler?.stop(),
     () => ipc?.shutdown(),
     () => database.close(),
   ];
   try {
     const userData = app.getPath('userData');
-    appLock = new AppLockService({ filePath: path.join(userData, 'app-lock.json'), now,
-      onStatusChanged(status) {
-        const active = status.enabled && !status.locked;
-        if (active && lockCheck === undefined) {
-          lockCheck = setInterval(() => appLock.getStatus(), LOCK_CHECK_INTERVAL_MS);
-        } else if (!active && lockCheck !== undefined) {
-          clearInterval(lockCheck);
-          lockCheck = undefined;
-        }
-        const justEnabled = status.enabled && !lockEnabled;
-        lockEnabled = status.enabled;
-        if (status.locked || (justEnabled && hideLegacyNotificationPreviews)) reminderScheduler?.onAppLock();
-        try { onAppLockStatusChange?.(status); }
-        catch (error) { logger.error('Cannot publish application lock status.', error); }
-      },
+    appLock = new AppLockService({
+      filePath: path.join(userData, 'app-lock.json'), now,
+      onStatusChanged: status => appLockLifecycle.handleStatusChanged(status),
     });
-    lockEnabled = appLock.getStatus().enabled;
+    appLockLifecycle = new AppLockLifecycle({
+      initialStatus: appLock.getStatus(), getStatus: () => appLock.getStatus(),
+      onAppLock: () => reminderScheduler?.onAppLock(), publishStatus: onAppLockStatusChange,
+      hideLegacyNotificationPreviews, logger, timers: appLockTimers,
+    });
     const location = new DatabaseLocation({ userData, database });
     location.restore();
-    function refreshAppearance() {
-      try {
-        if (!database.connectionState.ready) {
-          appearance = readCachedAppearance(userData) ?? startupAppearance();
-          return;
-        }
-        appearance = readDatabaseAppearance(database.connection);
-        saveStartupAppearance(userData, appearance);
-      } catch (error) { logger.error('Cannot refresh startup appearance.', error); }
-    }
-    refreshAppearance();
+    appearance = new StartupAppearanceState({ database, userData, logger });
+    appearance.refresh();
     const instructions = new InstructionRepository(database);
     const plans = new PlanRepository(database);
     const tasks = new TaskRepository(database);
@@ -90,7 +70,7 @@ export function createApplicationServices({ app, ipcMain, dialog, getWindow, ope
     if (nativeNotifications) reminderScheduler = new NativeNotificationScheduler({
       ...nativeNotifications, database, notifications, logger, onOpen: onNotificationOpen,
       isAppLocked: () => appLock.getStatus().locked,
-      hidePreviews: () => hideLegacyNotificationPreviews && appLock.getStatus().enabled,
+      hidePreviews: () => appLockLifecycle.shouldHideNotificationPreviews(),
     });
     const recordServices = {
       [ENTITY_TYPES.INSTRUCTIONS]: new RecordService({ database, repository: instructions }),
@@ -100,30 +80,25 @@ export function createApplicationServices({ app, ipcMain, dialog, getWindow, ope
     const exportOptions = { database, dialog, getWindow, openPath, assertUnlocked };
     ipc = new IPCManager({
       ipcMain, database, appService: new AppService(app),
-      settingsService: new SettingsService(settings),
+      settingsService: new SettingsService({ database, repository: settings, instructions, plans }),
       recordServices, calendar: new CalendarService(instructions, tasks, { plans, isPlanningEnabled }),
       analytics: new AnalyticsService({ repository: new AnalyticsRepository(database) }),
       planAnalytics: new AnalyticsService({ repository: new AnalyticsRepository(database, { planning: true }), detailKey: 'plans' }),
       notifications,
       appLock,
-      hasPendingNotifications() {
-        if (!appLock.getStatus().locked || !database.connectionState.ready) return false;
-        const delivery = reminderScheduler?.getStatus();
-        if (delivery?.mode === 'system' && !delivery.error) return false;
-        return notifications.list().items.some(item => item.popupPending);
-      },
+      hasPendingNotifications: () => appLockLifecycle.hasPendingNotifications({ database, notifications }),
       selection: new DatabaseSelectionService({ database, location, dialog, getWindow, assertUnlocked }),
       exportService: new ExcelExportService({ ...exportOptions, repository: instructions }),
       planExport: new ExcelExportService({ ...exportOptions, repository: plans, report: PLANNING_REPORT }),
       controlCardExport: new ControlCardExportService({ database, instructions, settings, dialog, getWindow, openPath, assertUnlocked }),
-      getWindow, logger, onDataChanged: () => reminderScheduler?.check(), onAppearanceChanged: refreshAppearance,
+      getWindow, logger, onDataChanged: () => reminderScheduler?.check(), onAppearanceChanged: () => appearance.refresh(),
     });
     ipc.init();
   } catch (cause) {
     rethrowAfterCleanup(cause, cleanup);
   }
   return {
-    getStartupAppearance() { return appearance; },
+    getStartupAppearance() { return appearance.get(); },
     getAppLockStatus() { return appLock.getStatus(); },
     startNotifications() { return reminderScheduler?.start() ?? false; },
     checkNotifications() { reminderScheduler?.check(); },

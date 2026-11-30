@@ -1,58 +1,17 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
-import path from 'node:path';
-import { promisify } from 'node:util';
-import { APP_LOCK_PASSWORD_MAX_LENGTH, APP_LOCK_TIMEOUT_MINUTES, DEFAULT_APP_LOCK_TIMEOUT_MINUTES } from '../../shared/appLock.js';
+import { APP_LOCK_PASSWORD_MAX_LENGTH, APP_LOCK_TIMEOUT_MINUTES } from '../../shared/appLock.js';
 import { ERROR_CODES, ValidationError, defaultErrorMessage } from '../../shared/errors.js';
 import { AppError } from '../errors/AppError.js';
-import { writeAtomicFile } from '../files/atomicFile.js';
+import { AppLockConfigurationStore } from '../files/AppLockConfigurationStore.js';
+import { appLockCredentialVerifier } from '../security/AppLockCredentialVerifier.js';
 
-const VERSION = 1;
 const MINUTE_MS = 60_000;
 const FAILED_ATTEMPT_LIMIT = 5;
 const RETRY_DELAY_MS = 30_000;
-const SALT_BYTES = 16;
-const HASH_BYTES = 32;
-const deriveKey = promisify(scrypt);
-// The configuration version fixes the verifier parameters for stored passwords.
-const SCRYPT_OPTIONS = Object.freeze({ N: 32_768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
-
-function isHex(value, bytes) {
-  return typeof value === 'string' && value.length === bytes * 2 && !/[^a-f0-9]/.test(value);
-}
-
-function loadConfiguration(filePath) {
-  let content;
-  try { content = readFileSync(filePath, 'utf8'); }
-  catch (error) {
-    if (error.code === 'ENOENT') return { version: VERSION, timeoutMinutes: DEFAULT_APP_LOCK_TIMEOUT_MINUTES, credential: null };
-    throw error;
-  }
-  let saved;
-  try { saved = JSON.parse(content); }
-  catch { throw new Error('Не удалось прочитать настройки блокировки приложения.'); }
-  if (saved?.version !== VERSION || !APP_LOCK_TIMEOUT_MINUTES.includes(saved.timeoutMinutes)
-    || !(saved.credential === null || (isHex(saved.credential?.salt, SALT_BYTES) && isHex(saved.credential?.hash, HASH_BYTES)))) {
-    throw new Error('Некорректные настройки блокировки приложения.');
-  }
-  return saved;
-}
 
 function validatePassword(password, message) {
   if (typeof password !== 'string' || password.length > APP_LOCK_PASSWORD_MAX_LENGTH || !password.trim()) {
     throw new ValidationError(message);
   }
-}
-
-function hashPassword(password, salt) {
-  return deriveKey(Buffer.from(password, 'utf16le'), salt, HASH_BYTES, SCRYPT_OPTIONS);
-}
-
-async function createCredential(password) {
-  const salt = randomBytes(SALT_BYTES);
-  const hash = await hashPassword(password, salt);
-  return { salt: salt.toString('hex'), hash: hash.toString('hex') };
 }
 
 export class AppLockService {
@@ -63,9 +22,10 @@ export class AppLockService {
   #retryAt = 0;
   #verifying = false;
 
-  constructor({ filePath, now = Date.now, onStatusChanged = () => {} }) {
-    Object.assign(this, { filePath, now, onStatusChanged });
-    this.#configuration = loadConfiguration(filePath);
+  constructor({ filePath, configurationStore = new AppLockConfigurationStore(filePath),
+    verifier = appLockCredentialVerifier, now = Date.now, onStatusChanged = () => {} }) {
+    Object.assign(this, { configurationStore, verifier, now, onStatusChanged });
+    this.#configuration = configurationStore.load();
     this.#locked = this.#configuration.credential !== null;
   }
 
@@ -120,9 +80,7 @@ export class AppLockService {
   async #verifyPassword(password) {
     validatePassword(password, 'Введите пароль.');
     this.#assertCanVerify();
-    const { salt, hash } = this.#configuration.credential;
-    const actual = await hashPassword(password, Buffer.from(salt, 'hex'));
-    if (timingSafeEqual(actual, Buffer.from(hash, 'hex'))) {
+    if (await this.verifier.verify(password, this.#configuration.credential)) {
       this.#failedAttempts = 0;
       this.#retryAt = 0;
       return;
@@ -147,10 +105,9 @@ export class AppLockService {
     return this.#credentialOperation(async () => {
       if (existing) await this.#verifyPassword(currentPassword);
       let credential = existing;
-      if (password !== undefined) credential = password === '' ? null : await createCredential(password);
-      const configuration = { version: VERSION, timeoutMinutes, credential };
-      await mkdir(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
-      await writeAtomicFile(this.filePath, JSON.stringify(configuration), { assertCurrent: () => this.assertUnlocked(), mode: 0o600 });
+      if (password !== undefined) credential = password === '' ? null : await this.verifier.create(password);
+      const configuration = { timeoutMinutes, credential };
+      await this.configurationStore.save(configuration, { assertUnlocked: () => this.assertUnlocked() });
       this.#configuration = configuration;
       this.#lastActivity = this.now();
       return this.#publishStatus();

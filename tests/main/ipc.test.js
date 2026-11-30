@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IPCManager } from '../../src/main/ipc/IPCManager.js';
+import { BusinessHandler } from '../../src/main/ipc/BusinessHandler.js';
 import { registerIpcHandlers } from '../../src/main/ipc/registerIpcHandlers.js';
 import { AppError } from '../../src/main/errors/AppError.js';
 import { DatabaseService } from '../../src/main/database/DatabaseService.js';
 import { SettingsRepository } from '../../src/main/repositories/SettingsRepository.js';
+import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
+import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 import { SettingsService } from '../../src/main/services/SettingsService.js';
 import { ValidationError } from '../../src/shared/registry.js';
 import { IPC_CHANNELS } from '../../src/shared/ipc/channels.js';
@@ -51,13 +54,44 @@ function fixture(t) {
     },
     appService: { getInfo: () => ({ name: 'Work Board' }) },
     database,
-    settingsService: new SettingsService(new SettingsRepository(database)),
+    settingsService: new SettingsService({ database, repository: new SettingsRepository(database),
+      instructions: new InstructionRepository(database), plans: new PlanRepository(database) }),
     getWindow: () => window,
     logger: { error() {} },
   });
   manager.init();
-  return { manager, handlers, generation: database.getStatus().generation, event: { sender: window.webContents, senderFrame: window.webContents.mainFrame } };
+  return { manager, handlers, database, generation: database.getStatus().generation, event: { sender: window.webContents, senderFrame: window.webContents.mainFrame } };
 }
+
+test('every settings channel validates malformed payloads before reading the active database', async t => {
+  const { handlers, event, generation } = fixture(t);
+  for (const channel of Object.values(IPC_CHANNELS.settings)) {
+    for (const payload of [null, undefined, [], 'settings', 1, false]) {
+      const result = await handlers.get(channel)(event, payload);
+      assert.equal(result.ok, false, channel);
+      assert.equal(result.error.code, 'VALIDATION', `${channel}: ${String(payload)}`);
+      const denied = await handlers.get(channel)({ ...event, senderFrame: {} }, payload);
+      assert.equal(denied.error.code, 'PERMISSION_DENIED', channel);
+    }
+    const stale = await handlers.get(channel)(event, { generation: generation - 1 });
+    assert.equal(stale.error.code, 'DATABASE_CHANGED', channel);
+  }
+  assert.deepEqual(await handlers.get(IPC_CHANNELS.settings.get)(event, { generation }), { ok: true, value: defaultSettings });
+});
+
+test('business request guards reject malformed and stale requests before invoking the operation', t => {
+  const { database, generation } = fixture(t);
+  let invoked = false;
+  const guarded = new BusinessHandler({ database }).guarded(payload => { invoked = true; return payload; });
+  for (const payload of [null, undefined, [], 'record', 1, false]) {
+    assert.throws(() => guarded(payload), { code: 'VALIDATION' });
+  }
+  assert.throws(() => guarded({ generation: generation - 1 }), { code: 'DATABASE_CHANGED' });
+  assert.equal(invoked, false);
+  const request = { generation, id: 12 };
+  assert.equal(guarded(request), request);
+  assert.equal(invoked, true);
+});
 
 test('IPC rejects other windows and child frames before changing local data', async (t) => {
   const { handlers, event, generation } = fixture(t);

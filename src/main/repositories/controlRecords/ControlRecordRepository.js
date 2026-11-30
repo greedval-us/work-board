@@ -3,10 +3,17 @@ import { DATE_LIMITS } from '../../../shared/constants/dates.js';
 import { INSTRUCTION_STATUS } from '../../../shared/constants/registry.js';
 import { addCalendarDays, validateDate } from '../../../shared/dates.js';
 import { iterateControlCheckpoints } from '../../../shared/controlSchedule.js';
+import { normalizeSearch } from '../../../shared/registry.js';
 import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL } from '../../database/instructionDeadline.js';
 import { AppError } from '../../errors/AppError.js';
 import { controlListQuery } from './listQuery.js';
 import { CONTROL_COLUMNS_SQL, controlRecord, withControlSchedule } from './row.js';
+
+const CONTROL_OPTION_COLUMNS = Object.freeze({
+  documentType: ['document_type', 'document_type_search'],
+  source: ['source'],
+  executor: ['executor', 'executor_search'],
+});
 
 export class ControlRecordRepository {
   // SQL identifiers and mappings are fixed by each repository at construction.
@@ -101,6 +108,15 @@ export class ControlRecordRepository {
     const assignments = Object.keys(record).map(column => `${column} = ?`).join(', ');
     this.database.connection.prepare(`UPDATE ${table} SET ${assignments} WHERE id = ?`).run(...Object.values(record), id);
     return this.get(id);
+  }
+
+  renameRegistryOption({ field, previousValue, value, updatedAt }) {
+    if (previousValue === value || !Object.hasOwn(CONTROL_OPTION_COLUMNS, field)) return;
+    const columns = CONTROL_OPTION_COLUMNS[field];
+    const assignments = columns.map(column => `${column} = ?`).join(', ');
+    const values = columns.length === 2 ? [value, normalizeSearch(value)] : [value];
+    this.database.connection.prepare(`UPDATE ${this.config.table} SET ${assignments}, updated_at = ? WHERE ${columns[0]} = ?`)
+      .run(...values, updatedAt, previousValue);
   }
 
   closeControl(id) {

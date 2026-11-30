@@ -130,7 +130,7 @@ async function readDay(driver, section, date, styles) {
   })()`);
 }
 
-async function openEvent(driver, section, entry, date, keyboard = false) {
+async function openEvent(driver, section, entry, date, keyboard = false, checkDismissal = false) {
   const { row, checkpoint, movedFrom } = entry;
   const card = section.entity === 'plans' ? '.planning-dialog[open]' : '.registry-instruction-dialog:not(.planning-dialog)[open]';
   const year = date.slice(0, 4);
@@ -160,7 +160,31 @@ async function openEvent(driver, section, entry, date, keyboard = false) {
   } else {
     await driver.wait(`document.activeElement.matches('${card} [name=instructionNumber]')`);
   }
-  await driver.js(`document.querySelector('${card} [aria-label="Закрыть карточку"]').click()`);
+  if (checkDismissal) {
+    const dismissal = await driver.js(`new Promise((resolve, reject) => {
+      const anchor = document.querySelector(${JSON.stringify(dayButton(date))});
+      const timeout = setTimeout(() => { anchor.removeEventListener('focus', restored); reject(new Error('Calendar focus was not restored')); }, 5000);
+      function restored() {
+        clearTimeout(timeout);
+        // Vue mounts the focus-opened tooltip in a microtask. Dismiss before
+        // Chromium sends the stationary pointer's delayed entry after dialog.close().
+        queueMicrotask(() => {
+          const opened = Boolean(document.querySelector('${tooltip}'));
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+            opened, closed: !document.querySelector('${tooltip}'), focused: document.activeElement === anchor,
+          })));
+        });
+      }
+      anchor.addEventListener('focus', restored, { once: true });
+      document.querySelector('${card} [aria-label="Закрыть карточку"]').click();
+    })`);
+    assert.equal(dismissal.opened, true, 'Restored calendar focus must open the tooltip before Escape');
+    assert.equal(dismissal.focused, true, 'Escape must preserve focus on the calendar date');
+    assert.equal(dismissal.closed, true, `Escape must survive the delayed pointer entry after closing a record: ${JSON.stringify(dismissal)}`);
+  } else {
+    await driver.js(`document.querySelector('${card} [aria-label="Закрыть карточку"]').click()`);
+  }
   await driver.wait(`!document.querySelector('${card}') && document.querySelector('${calendar} h2')?.textContent === '${year} год' &&
     Boolean(document.querySelector(${JSON.stringify(dayButton(date))})) && !document.querySelector('.registry-table')`);
 }
@@ -243,6 +267,8 @@ async function checkSection(driver, section, today, fixture) {
       { row: late, overdue: true }, { row: moved, checkpoint: true, overdue: true, movedFrom: dates.movedFrom },
       { row: marked, checkpoint: true },
     ];
+    await hoverEventDay(driver, dates.shared);
+    await openEvent(driver, section, shared[0], dates.shared, false, true);
     await inspectEvents(dates.shared, shared, { allStyles: true });
     await click('Только просроченные', overdueSwitch);
     await wait(`document.querySelector('${overdueSwitch}').getAttribute('aria-pressed') === 'true'`);
