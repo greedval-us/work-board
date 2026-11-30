@@ -13,6 +13,7 @@ import ErrorBoundary from './ErrorBoundary.vue';
 import NotificationCenter from '../features/notifications/NotificationCenter.vue';
 import { useNotificationsStore } from '../features/notifications/notificationsStore.js';
 import { subscribeNotificationOpen } from '../features/notifications/NotificationService.js';
+import { useDayClock } from '../ui/useDayClock.js';
 
 const store = useAppStore();
 const appLock = useAppLockStore();
@@ -33,17 +34,10 @@ const storageLabel = computed(() => store.database?.ready ? 'Подключен�
 const navigationLabel = computed(() => collapsed.value ? 'Развернуть меню' : 'Свернуть меню');
 const currentDay = shallowRef(new Date());
 const dayFormatter = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
-let dayTimer;
 let unsubscribeLock;
 let unsubscribeNotificationOpen;
 let focusBeforeLock;
-function syncDay() {
-  const now = new Date();
-  currentDay.value = now;
-  clearTimeout(dayTimer);
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  dayTimer = setTimeout(syncDay, tomorrow - now + 100);
-}
+useDayClock(date => { currentDay.value = date; }, { startOnMount: true, midnightGraceMs: 100 });
 const { isDark, toggleAppearance } = useAppearance();
 const appearanceLabel = computed(() => isDark.value ? 'Включить светлую тему' : 'Включить тёмную тему');
 function resizeNavigation(event) {
@@ -114,8 +108,6 @@ watch(() => appLock.blocked ? (appLock.status || appLock.error) : (store.initial
   document.getElementById('startup-screen')?.remove();
 }, { immediate: true });
 onMounted(() => {
-  syncDay();
-  window.addEventListener('focus', syncDay);
   compactQuery.addEventListener('change', resizeNavigation);
   unsubscribeNotificationOpen = subscribeNotificationOpen(payload => { void notifications.openFromSystem(payload); });
   unsubscribeLock = appLock.subscribe();
@@ -127,8 +119,6 @@ onBeforeUnmount(() => {
   unsubscribeLock?.();
   unsubscribeNotificationOpen?.();
   document.documentElement.removeAttribute('data-app-lock-blocked');
-  clearTimeout(dayTimer);
-  window.removeEventListener('focus', syncDay);
   compactQuery.removeEventListener('change', resizeNavigation);
   window.removeEventListener('beforeunload', beforeUnload);
   delete window.__workBoardConfirmClose;

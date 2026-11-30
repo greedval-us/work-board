@@ -16,7 +16,9 @@ async function verifyColumnDrag({ window, js, wait, pressKey }) {
   })()`);
   const send = event => window.webContents.sendInputEvent(event);
   send({ type: 'mouseMove', ...point });
-  send({ type: 'mouseDown', ...point, button: 'left', clickCount: 1 });
+  // Electron 22 needs the pressed modifier to deliver pointerdown.buttons=1
+  // and activate pointer capture; button alone only sets pointerdown.button.
+  send({ type: 'mouseDown', ...point, button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] });
   send({ type: 'mouseMove', x: point.x + 48, y: point.y, modifiers: ['leftbuttondown'] });
   send({ type: 'mouseUp', x: point.x + 48, y: point.y, button: 'left', clickCount: 1 });
   const dragged = Math.round(original) + 48;

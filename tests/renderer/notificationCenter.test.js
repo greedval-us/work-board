@@ -1,33 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { compileScript, parse } from '@vue/compiler-sfc';
-import { createRenderer, h, markRaw, nextTick, reactive, ref } from 'vue';
+import { h, markRaw, nextTick, reactive, ref } from 'vue';
 import { createPinia, defineStore, disposePinia } from 'pinia';
-
-function find(node, predicate) {
-  if (!node) return undefined;
-  if (predicate(node)) return node;
-  for (const child of node.children ?? []) {
-    const match = find(child, predicate);
-    if (match) return match;
-  }
-}
-
-function compileComponent(component, fixtureKey, boundary) {
-  const filename = fileURLToPath(component);
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename });
-  const code = compileScript(descriptor, { id: fixtureKey, inlineTemplate: true }).content
-    .replace(/from\s+(['"])([^'"]+)\1/g, (_match, quote, path) => {
-      let resolved;
-      if (/useNotifications|appStore|^vue-router$/.test(path)) resolved = boundary;
-      else if (path.endsWith('.vue')) resolved = compileComponent(new URL(path, component), fixtureKey, boundary);
-      else resolved = path.startsWith('.') ? new URL(path, component).href : import.meta.resolve(path);
-      return `from ${quote}${resolved}${quote}`;
-    });
-  return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-}
+import { loadSfc, moduleSourceUrl } from '../helpers/vueSfc.js';
+import { createTreeRenderer, findNode as find } from '../helpers/vueTreeRenderer.js';
 
 async function mountCenter(t, options = {}) {
   const component = new URL('../../src/renderer/features/notifications/NotificationCenter.vue', import.meta.url);
@@ -47,8 +24,11 @@ async function mountCenter(t, options = {}) {
   }))(pinia);
   const router = { async push(value) { calls.push(['navigate', value]); return options.navigate ? options.navigate() : options.navigationResult; } };
   globalThis[fixtureKey] = { store, appState, router };
-  const boundary = `data:text/javascript;base64,${Buffer.from(`export const useNotifications = () => globalThis.${fixtureKey}.store; export const useAppStore = () => globalThis.${fixtureKey}.appState; export const useRouter = () => globalThis.${fixtureKey}.router; export const isNavigationFailure = result => Boolean(result);`).toString('base64')}`;
-  const { default: Center } = await import(compileComponent(component, fixtureKey, boundary));
+  const boundary = moduleSourceUrl(`export const useNotifications = () => globalThis.${fixtureKey}.store; export const useAppStore = () => globalThis.${fixtureKey}.appState; export const useRouter = () => globalThis.${fixtureKey}.router; export const isNavigationFailure = result => Boolean(result);`);
+  const Center = await loadSfc(component, {
+    id: fixtureKey,
+    resolveImport: specifier => /useNotifications|appStore|^vue-router$/.test(specifier) ? boundary : undefined,
+  });
   const listeners = new Map();
   const previousDocument = globalThis.document;
   const ownerDocument = {
@@ -58,18 +38,12 @@ async function mountCenter(t, options = {}) {
   };
   globalThis.document = ownerDocument;
   const root = { children: [] };
-  const renderer = createRenderer({
+  const renderer = createTreeRenderer({
     createElement: type => markRaw({ type, children: [], props: {}, ownerDocument,
       focus() { ownerDocument.activeElement = this; },
       contains(target) { return Boolean(find(this, node => node === target)); },
       closest() { return null; },
     }),
-    createText: text => ({ text }), createComment: text => ({ text }),
-    setText: (node, text) => { node.text = text; }, setElementText: (node, text) => { node.text = text; },
-    parentNode: node => node.parent, nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
-    patchProp: (node, key, _previous, value) => { node.props[key] = value; },
-    insert(node, parent, anchor) { if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1); node.parent = parent; parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, node); },
-    remove(node) { node.parent.children.splice(node.parent.children.indexOf(node), 1); node.parent = null; },
   });
   const app = renderer.createApp({ render: () => h(Center) });
   app.mount(root);

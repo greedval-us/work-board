@@ -4,6 +4,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import packaging from '../electron-builder.legacy.config.cjs';
 import { createLegacyBuildConfig } from '../vite.legacy.config.js';
+import { DESKTOP_SCENARIOS } from './lib/desktopScenarios.mjs';
 import {
   PROJECT_ROOT as root, createElectronEnvironment, readProjectMetadata,
   runProcess, TemporaryDirectory, writeElectronEntry,
@@ -105,9 +106,9 @@ try {
   `);
   await runEntry(startupEntry, 'startup', 25_000);
 
-  for (const [name, timeoutMs] of [['registry', 90_000], ['background', 45_000]]) {
+  for (const { name, entry: sourceEntry, timeoutMs } of DESKTOP_SCENARIOS.filter(scenario => scenario.name !== 'startup')) {
     await build({
-      ...createLegacyBuildConfig({ entry: `scripts/${name}Smoke.mjs`, outDir: bundles,
+      ...createLegacyBuildConfig({ entry: `scripts/${sourceEntry}.mjs`, outDir: bundles,
         fileName: `${name}.cjs`, emptyOutDir: false }),
       configFile: false,
     });

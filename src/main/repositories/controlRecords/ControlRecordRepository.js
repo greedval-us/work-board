@@ -1,8 +1,7 @@
 import { validateId, validateRecord } from '../../../shared/validation.js';
 import { DATE_LIMITS } from '../../../shared/constants/dates.js';
 import { INSTRUCTION_STATUS } from '../../../shared/constants/registry.js';
-import { addCalendarDays, validateDate } from '../../../shared/dates.js';
-import { iterateControlCheckpoints } from '../../../shared/controlSchedule.js';
+import { validateDate } from '../../../shared/dates.js';
 import { normalizeSearch } from '../../../shared/registry.js';
 import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL } from '../../database/instructionDeadline.js';
 import { AppError } from '../../errors/AppError.js';
@@ -31,26 +30,14 @@ export class ControlRecordRepository {
     return controlListQuery(this.database, this.config.normalizeList(request), this.config).all();
   }
 
-  overdueControls(today) {
+  overdueCandidates(today) {
     validateDate(today);
     if (today === DATE_LIMITS.MIN) return [];
-    const through = addCalendarDays(today, -1);
     const { table, extraColumns } = this.config;
-    const candidates = this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, executor,
+    return this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, executor,
       ${extraColumns ? extraColumns + ',' : ''} ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} AS deadline, control_schedule AS controlSchedule
       FROM ${table} WHERE closed_at IS NULL AND status <> ?
       AND (${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} < ? OR control_schedule <> '')`).iterate(INSTRUCTION_STATUS.COMPLETED, today);
-    const rows = [];
-    for (const { deadline, controlSchedule, ...record } of candidates) {
-      if (deadline < today) rows.push({ ...record, dueDate: deadline, controlKind: 'deadline' });
-      if (!controlSchedule) continue;
-      const schedule = JSON.parse(controlSchedule);
-      for (const checkpoint of iterateControlCheckpoints(schedule, { from: DATE_LIMITS.MIN, to: through, deadline })) {
-        if (checkpoint.scheduled && !checkpoint.mark) rows.push({ ...record, dueDate: checkpoint.date, controlKind: 'checkpoint' });
-      }
-    }
-    // Stable sort preserves the final deadline first when both controls coincide.
-    return rows.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id - b.id);
   }
 
   scheduledForCalendar() {

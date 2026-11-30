@@ -3,7 +3,7 @@ import { localDate } from '../../../shared/dates.js';
 import { useAppStore } from '../../app/appStore.js';
 import { errorMessage } from '../../infrastructure/errorMessage.js';
 import { createRequestChannel } from '../../infrastructure/requestScope.js';
-import { millisecondsUntilTomorrow } from '../../ui/calendarDates.js';
+import { useDayClock } from '../../ui/useDayClock.js';
 import { taskService } from './TaskService.js';
 import { useTaskActions } from './taskStore.js';
 import { useTaskDialogSession } from './useTaskDialogSession.js';
@@ -67,23 +67,8 @@ export function useTaskWorkspace({
     if (available && !switching) void refresh();
   }, { immediate: true, flush: 'sync' });
 
-  let timer;
-  const focusTarget = globalThis.window;
-  function scheduleDate() {
-    clearTimeout(timer);
-    const date = now();
-    today.value = localDate(date);
-    timer = setTimeout(scheduleDate, millisecondsUntilTomorrow(date));
-  }
-  if (trackDate) {
-    scheduleDate();
-    focusTarget?.addEventListener?.('focus', scheduleDate);
-  }
-  onScopeDispose(() => {
-    requests.dispose();
-    clearTimeout(timer);
-    focusTarget?.removeEventListener?.('focus', scheduleDate);
-  });
+  onScopeDispose(() => requests.dispose());
+  useDayClock(date => { today.value = localDate(date); }, { now, trackDate });
 
   return {
     ...taskActions, ready, generation, tasks, loading, error, today, month, editing, editor,

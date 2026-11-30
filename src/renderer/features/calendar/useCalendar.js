@@ -1,7 +1,8 @@
 import { storeToRefs } from 'pinia';
 import { computed, onScopeDispose, shallowRef } from 'vue';
 import { localDate } from '../../../shared/registry.js';
-import { buildMonthGrid, millisecondsUntilTomorrow } from '../../ui/calendarDates.js';
+import { buildMonthGrid } from '../../ui/calendarDates.js';
+import { useDayClock } from '../../ui/useDayClock.js';
 import { useTaskActions } from '../tasks/taskStore.js';
 import { useCalendarStore } from './calendarStore.js';
 
@@ -17,25 +18,10 @@ export function useCalendar({ store = useCalendarStore(), taskStore, now = () =>
     }));
   });
 
-  function refreshToday() { today.value = localDate(now()); }
   function goToday() { refreshToday(); store.selectDate(today.value); }
   const release = store.acquire();
-  let timer;
-  const focusTarget = globalThis.window;
-  function scheduleDate() {
-    clearTimeout(timer);
-    refreshToday();
-    timer = setTimeout(scheduleDate, millisecondsUntilTomorrow(now()));
-  }
-  if (trackDate) {
-    scheduleDate();
-    focusTarget?.addEventListener?.('focus', scheduleDate);
-  }
-  onScopeDispose(() => {
-    release();
-    clearTimeout(timer);
-    focusTarget?.removeEventListener?.('focus', scheduleDate);
-  });
+  onScopeDispose(release);
+  const { refresh: refreshToday } = useDayClock(date => { today.value = localDate(date); }, { now, trackDate });
 
   return {
     ...state, ...taskActions, today, grid, goToday, refreshToday,

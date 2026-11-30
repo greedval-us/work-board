@@ -1,4 +1,5 @@
 import { localDate, REGISTRY_REPORT_LABELS, REGISTRY_REPORT_TYPE } from '../../shared/registry.js';
+import { projectOverdueControls } from '../domain/overdueControls.js';
 import { saveExportFile } from '../exports/saveExportFile.js';
 import { createControlWorkbook } from '../exports/excel/ControlWorkbook.js';
 import { REGISTRY_REPORT } from '../exports/excel/workbookConfig.js';
@@ -17,7 +18,7 @@ export class ExcelExportService {
     if (normalized.filters.checkpoint && !normalized.today) normalized.today = today;
     // Snapshot all matching rows before the asynchronous native dialog.
     const rows = normalized.reportType === REGISTRY_REPORT_TYPE.OVERDUE
-      ? this.repository.overdueControls(today) : this.repository.all(normalized);
+      ? projectOverdueControls(this.repository.overdueCandidates(today), today) : this.repository.all(normalized);
     const section = normalized.closed ? this.report.closedSection : this.report.sheet;
     const suffix = normalized.reportType === REGISTRY_REPORT_TYPE.FULL ? '' : REGISTRY_REPORT_LABELS[normalized.reportType].toLocaleLowerCase('ru-RU');
     const result = await saveExportFile(this.fileOptions, {

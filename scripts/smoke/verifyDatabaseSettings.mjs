@@ -6,8 +6,6 @@ import { APP_FONT_SIZE_LIMITS, DEFAULT_SETTINGS } from '../../src/shared/constan
 import { createSmokeForms } from './forms.mjs';
 import { verifyAppearanceStyles } from './verifyAppearanceStyles.mjs';
 import { verifyPlanning } from './verifyPlanning.mjs';
-import { verifyOverdueReports } from './verifyOverdueReports.mjs';
-import { verifyYearCalendars } from './verifyYearCalendars.mjs';
 
 export async function verifyDatabaseSettings(driver, fixture, { generation, created }) {
   const { js, api, wait, click, navigate, fill, openFilters, geometry, resize, resizeDefault, pressKey, screenshot } = driver;
@@ -279,8 +277,6 @@ export async function verifyDatabaseSettings(driver, fixture, { generation, crea
   assert.equal((await api('analytics', 'summary', { generation: next.generation })).totals.total, 0);
   await assert.rejects(api('instructions', 'update', { id: created.id, data: { title: 'Wrong DB' }, generation }));
   await togglePlanningWithKeyboard(true);
-  await verifyOverdueReports(driver, fixture, next.generation);
-  await verifyYearCalendars(driver, today, next.generation);
   await togglePlanningWithKeyboard(false);
   await click('Открыть базу', '.storage-button');
   assert.equal((await api('database', 'getStatus')).generation, next.generation);

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import electron from 'electron';
 import { DEV_SERVER } from '../src/shared/constants/runtime.js';
+import { selectDesktopScenarios } from './lib/desktopScenarios.mjs';
 import {
   PROJECT_ROOT as root, createElectronEnvironment, readProjectMetadata,
   runProcess, TemporaryDirectory, writeElectronEntry,
@@ -19,16 +20,14 @@ async function runSmoke(entry, timeoutMs, devServerUrl) {
 
 let devServer;
 try {
-  if (process.argv.includes('--dev')) {
+  const selection = selectDesktopScenarios(process.argv.slice(2));
+  if (selection.dev) {
     const { createServer } = await import('vite');
     devServer = await createServer({ configFile: path.join(root, 'vite.config.js') });
     await devServer.listen();
   }
-  const scenarios = process.argv.includes('--background-only') ? [] : [
-    ['startupThemesSmoke', 50_000], ['registrySmoke', 90_000],
-  ];
-  if (process.platform === 'win32') scenarios.push(['backgroundSmoke', 45_000]);
-  for (const [entry, timeoutMs] of scenarios) {
+  for (const { name, entry, timeoutMs } of selection.scenarios) {
+    console.log(`Starting desktop scenario: ${name}.`);
     process.exitCode = await runSmoke(entry, timeoutMs, devServer ? DEV_SERVER.URL : undefined);
     if (process.exitCode !== 0) break;
   }

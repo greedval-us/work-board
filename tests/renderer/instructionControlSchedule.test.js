@@ -1,27 +1,14 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { compileScript, parse } from '@vue/compiler-sfc';
-import { createRenderer, h, markRaw, nextTick, shallowRef } from 'vue';
-
-function find(node, predicate) {
-  if (!node) return undefined;
-  if (predicate(node)) return node;
-  for (const child of node.children ?? []) {
-    const result = find(child, predicate);
-    if (result) return result;
-  }
-}
+import { h, markRaw, nextTick, shallowRef } from 'vue';
+import { loadSfc } from '../helpers/vueSfc.js';
+import { createTreeRenderer, findNode as find } from '../helpers/vueTreeRenderer.js';
 
 async function mountEditor(t, value, options = {}) {
   const component = new URL('../../src/renderer/features/control/schedule/ControlScheduleEditor.vue', import.meta.url);
-  const filename = fileURLToPath(component);
-  assert.ok(existsSync(filename), 'the instruction form has a checkpoint editor');
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename });
-  const code = compileScript(descriptor, { id: 'control-schedule-test', inlineTemplate: true }).content
-    .replace(/from\s+(['"])([^'"]+)\1/g, (_match, quote, path) => `from ${quote}${path.startsWith('.') ? new URL(path, component).href : import.meta.resolve(path)}${quote}`);
-  const { default: Editor } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  assert.ok(existsSync(component), 'the instruction form has a checkpoint editor');
+  const Editor = await loadSfc(component, { id: 'control-schedule-test' });
   const schedule = shallowRef(value);
   const selectedDate = shallowRef(options.selectedDate ?? '2026-02-15');
   const controlDate = shallowRef(options.controlDate ?? '2026-01-01');
@@ -29,7 +16,7 @@ async function mountEditor(t, value, options = {}) {
   const disabled = shallowRef(false);
   const ownerDocument = { activeElement: null };
   const root = { children: [] };
-  const renderer = createRenderer({
+  const renderer = createTreeRenderer({
     createElement: type => markRaw({
       type, children: [], props: {}, ownerDocument, focus() { ownerDocument.activeElement = this; },
       setCustomValidity(message) { this.validationMessage = message; },
@@ -39,20 +26,6 @@ async function mountEditor(t, value, options = {}) {
         return row && find(row, node => node.type === 'textarea');
       },
     }),
-    createText: text => ({ text }), createComment: text => ({ text }),
-    setText: (node, text) => { node.text = text; }, setElementText: (node, text) => { node.text = text; },
-    parentNode: node => node.parent,
-    nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
-    patchProp: (node, key, _previous, value) => { node.props[key] = value; },
-    insert(node, parent, anchor) {
-      if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
-      node.parent = parent;
-      parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, node);
-    },
-    remove(node) {
-      node.parent.children.splice(node.parent.children.indexOf(node), 1);
-      node.parent = null;
-    },
   });
   let editor;
   const app = renderer.createApp({ render: () => h(Editor, {

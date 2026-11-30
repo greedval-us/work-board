@@ -1,18 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { compileScript, parse } from '@vue/compiler-sfc';
-import { createRenderer, h, markRaw, nextTick, shallowRef } from 'vue';
-
-function find(node, predicate) {
-  if (!node) return undefined;
-  if (predicate(node)) return node;
-  for (const child of node.children ?? []) {
-    const match = find(child, predicate);
-    if (match) return match;
-  }
-}
+import { h, markRaw, nextTick, shallowRef } from 'vue';
+import { loadSfc } from '../helpers/vueSfc.js';
+import { createTreeRenderer, findNode as find } from '../helpers/vueTreeRenderer.js';
 
 async function mountCalendar(t) {
   const previousDocument = globalThis.document;
@@ -46,14 +36,12 @@ async function mountCalendar(t) {
     },
   };
   const component = new URL('../../src/renderer/features/control/year/ControlYearCalendar.vue', import.meta.url);
-  const filename = fileURLToPath(component);
-  const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename });
-  const code = compileScript(descriptor, { id: fixtureKey, inlineTemplate: true }).content
-    .replace(/import YearDateTooltip from ['"]\.\/YearDateTooltip\.vue['"];?/, `const YearDateTooltip = globalThis.${fixtureKey};`)
-    .replace(/from\s+(['"])([^'"]+)\1/g, (_match, quote, path) => `from ${quote}${path.startsWith('.') ? new URL(path, component).href : import.meta.resolve(path)}${quote}`);
-  const { default: Calendar } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  const Calendar = await loadSfc(component, {
+    id: fixtureKey,
+    transform: code => code.replace(/import YearDateTooltip from ['"]\.\/YearDateTooltip\.vue['"];?/, `const YearDateTooltip = globalThis.${fixtureKey};`),
+  });
   const root = { children: [] };
-  const renderer = createRenderer({
+  const renderer = createTreeRenderer({
     createElement: type => markRaw({
       type, children: [], props: {}, ownerDocument,
       get isConnected() { return Boolean(this.parent); },
@@ -65,17 +53,6 @@ async function mountCalendar(t) {
         this.props.onFocus?.({ type: 'focus', currentTarget: this, relatedTarget: previous });
       },
     }),
-    createText: text => ({ text }), createComment: text => ({ text }),
-    setText: (node, text) => { node.text = text; }, setElementText: (node, text) => { node.text = text; },
-    parentNode: node => node.parent,
-    nextSibling: node => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
-    patchProp: (node, key, _previous, value) => { node.props[key] = value; },
-    insert(node, parent, anchor) {
-      if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
-      node.parent = parent;
-      parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, node);
-    },
-    remove(node) { node.parent.children.splice(node.parent.children.indexOf(node), 1); node.parent = null; },
   });
   const dates = ['2026-11-29', '2026-11-30'];
   const app = renderer.createApp({ render: () => h(Calendar, {

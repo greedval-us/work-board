@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { INSTRUCTION_COLUMNS } from '../../src/shared/constants/registry.js';
 
 const TIMING = {
-  conditionAttempts: 200, conditionPollMs: 50, entranceFrames: 30,
+  conditionAttempts: 200, conditionPollMs: 50, entranceFrames: 30, entranceMountFrames: 600,
   resizeSettleMs: 230, screenshotSettleMs: 220,
 };
 const MOTION_OPACITY = { minimum: 0.01, maximum: 0.99 };
@@ -127,10 +127,16 @@ export class DesktopSmokeDriver {
 
   verifyEntrance = async (selector, label) => {
     const frame = await this.js(`(async () => {
-      let frame;
-      for(let attempt=0;attempt<${this.timing.entranceFrames};attempt++) {
+      let frame = { opacity: 0, animations: [] };
+      let mountFrames = 0;
+      for(let attempt=0;attempt<${this.timing.entranceFrames};) {
         await new Promise(resolve => requestAnimationFrame(resolve));
         const element=document.querySelector(${JSON.stringify(selector)});
+        if (!element) {
+          if (++mountFrames >= ${this.timing.entranceMountFrames}) break;
+          continue;
+        }
+        attempt++;
         const style=getComputedStyle(element);
         frame={opacity:Number(style.opacity),transform:style.transform,animations:element.getAnimations().map(a=>({state:a.playState,duration:a.effect.getTiming().duration}))};
         if(frame.opacity > ${MOTION_OPACITY.minimum} && frame.opacity < ${MOTION_OPACITY.maximum} && frame.animations.some(a=>a.state==='running')) break;

@@ -79,6 +79,33 @@ test('ordinary smoke navigation waits for the destination even when motion is di
   await assert.rejects(driver.navigate('/calendar', 'Настройки'), /Renderer condition not met/);
 });
 
+test('entrance observation can start before the destination mounts and needs no transitionend event', async () => {
+  let frame = 0;
+  const element = { getAnimations: () => [{ playState: 'running', effect: { getTiming: () => ({ duration: 210 }) } }] };
+  const driver = rendererDriver({
+    document: { querySelector: () => frame < 40 ? null : element },
+    requestAnimationFrame: callback => { frame++; callback(); },
+    getComputedStyle: target => {
+      assert.equal(target, element);
+      return { opacity: '0.5', transform: 'matrix(1, 0, 0, 1, 0, 2)' };
+    },
+  });
+  await driver.verifyEntrance('.settings-page', 'settings page');
+});
+
+test('entrance observation rejects missing pages and pages without a real intermediate fade', async () => {
+  for (const scenario of ['missing', 'no animation', 'fully visible']) {
+    const element = { getAnimations: () => scenario === 'no animation' ? []
+      : [{ playState: 'running', effect: { getTiming: () => ({ duration: 210 }) } }] };
+    const driver = rendererDriver({
+      document: { querySelector: () => scenario === 'missing' ? null : element },
+      requestAnimationFrame: callback => callback(),
+      getComputedStyle: () => ({ opacity: scenario === 'fully visible' ? '1' : '0.5', transform: 'none' }),
+    });
+    await assert.rejects(driver.verifyEntrance('.settings-page', scenario), /no real entrance animation|no intermediate fade frame/);
+  }
+});
+
 function registryMeasurements() {
   return {
     width: 1000, height: 600, document: { width: 1001, height: 601 }, columns: INSTRUCTION_COLUMNS.length + 1, dates: [],

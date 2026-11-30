@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import { addCalendarDays, formatDate } from '../../src/shared/dates.js';
 import { chooseExcelReport } from './forms.mjs';
+import { settleFixtureNotifications } from './settleFixtureNotifications.mjs';
 
 const sections = [
   { entity: 'instructions', sheet: 'Указания', path: '/', title: 'Реестр контроля', prefix: 'Р' },
@@ -90,6 +91,7 @@ export async function verifyOverdueReports(driver, fixture, generation) {
   const expected = [];
   try {
     for (const section of sections) expected.push(await seedSection(driver.api, section, fixture.today, generation, created));
+    await settleFixtureNotifications(driver, generation);
     for (const [index, section] of sections.entries()) await verifyWorkbook(driver, fixture, section, expected[index]);
   } finally {
     for (const { entity, id } of created) await driver.api(entity, 'remove', { generation, id });

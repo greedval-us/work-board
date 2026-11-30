@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { APP_APPEARANCE_STYLES } from '../../src/shared/constants/settings.js';
 import { addCalendarDays, formatDate } from '../../src/shared/dates.js';
+import { settleFixtureNotifications } from './settleFixtureNotifications.mjs';
 
 const calendar = '.control-year-calendar';
 const tooltip = '.control-year-tooltip';
@@ -70,6 +71,13 @@ async function hoverEventDay(driver, date) {
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   })()`);
   await mouse(x, y);
+  const target = await driver.js(`(() => {
+    const node = document.elementFromPoint(${x}, ${y});
+    return { date: node?.closest('[data-control-date]')?.dataset.controlDate,
+      element: node?.tagName, container: node?.parentElement?.className,
+      notification: Boolean(node?.closest('.notification-popup')) };
+  })()`);
+  assert.equal(target.date, date, `Calendar pointer target is covered: ${JSON.stringify(target)}`);
   await driver.wait(`(() => {
     const tip = document.querySelector('${tooltip}');
     return tip?.getAttribute('role') === 'dialog' && getComputedStyle(tip).visibility === 'visible' &&
@@ -332,6 +340,7 @@ export async function verifyYearCalendars(driver, today, generation) {
       await driver.api(section.entity, 'closeControl', { generation, id: saved.at(-1).id });
       fixtures.push({ dates, rows: saved });
     }
+    await settleFixtureNotifications(driver, generation);
     for (const [index, section] of sections.entries()) await checkSection(driver, section, today, fixtures[index]);
   } finally {
     for (const [entity, id] of created) await driver.api(entity, 'remove', { generation, id });

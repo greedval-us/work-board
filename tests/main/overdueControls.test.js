@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { migrate } from '../../src/main/database/migrations.js';
+import { projectOverdueControls } from '../../src/main/domain/overdueControls.js';
 import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
 import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 
@@ -34,15 +35,36 @@ for (const Repository of [InstructionRepository, PlanRepository]) {
     const inactive = { deadline: '2026-11-09', controlSchedule: { frequency: 'daily', firstDate: '2026-11-01' } };
     repository.closeControl(create(inactive).id);
     create({ ...inactive, status: 'completed' });
-    const rows = repository.overdueControls('2026-11-10');
+    const rows = projectOverdueControls(repository.overdueCandidates('2026-11-10'), '2026-11-10');
     assert.deepEqual(rows.map(row => [row.id, row.controlKind, row.dueDate]), [
       [first.id, 'checkpoint', '2026-11-06'], [extended.id, 'checkpoint', '2026-11-08'],
       [first.id, 'deadline', '2026-11-09'], [first.id, 'checkpoint', '2026-11-09'], [second.id, 'deadline', '2026-11-09'],
     ]);
     assert.equal(rows[0].instructionNumber, '12/А');
     if (Repository === PlanRepository) assert.equal(rows[0].planItem, 'п. 1');
-    assert.deepEqual(repository.overdueControls('0001-01-01'), []);
-    assert.throws(() => repository.overdueControls('2026-02-30'), { code: 'VALIDATION' });
+    assert.deepEqual(projectOverdueControls(repository.overdueCandidates('0001-01-01'), '0001-01-01'), []);
+    assert.throws(() => repository.overdueCandidates('2026-02-30'), { code: 'VALIDATION' });
+  });
+
+  test(`${Repository.name} selects active candidates with their effective deadline without expanding schedules`, t => {
+    const { create, repository } = fixture(t, Repository);
+    const overdue = create({ deadline: '2026-11-02' });
+    const scheduled = create({ deadline: '2026-11-03', extendedUntil: '2026-11-19',
+      controlSchedule: { frequency: 'custom', customDates: ['2026-11-08', '2026-11-10'] } });
+    create({ deadline: '2026-11-03', extendedUntil: '2026-11-19' });
+    create({ deadline: '2026-11-10' });
+    const inactive = { deadline: '2026-11-02', controlSchedule: { frequency: 'daily', firstDate: '2026-11-01' } };
+    repository.closeControl(create(inactive).id);
+    create({ ...inactive, status: 'completed' });
+
+    const candidates = [...repository.overdueCandidates('2026-11-10')].sort((a, b) => a.id - b.id);
+    assert.deepEqual(candidates.map(({ id, deadline }) => [id, deadline]), [
+      [overdue.id, '2026-11-02'], [scheduled.id, '2026-11-19'],
+    ]);
+    assert.equal(candidates[0].controlSchedule, '');
+    assert.deepEqual(JSON.parse(candidates[1].controlSchedule), scheduled.controlSchedule);
+    assert.equal(candidates[1].instructionNumber, '12/А');
+    if (Repository === PlanRepository) assert.equal(candidates[1].planItem, 'п. 1');
   });
 }
 
@@ -50,7 +72,7 @@ test('old daily schedules include every past year through yesterday and honor pe
   const { create, repository } = fixture(t, InstructionRepository);
   create({ controlDate: '2016-01-01', deadline: '2026-01-01',
     controlSchedule: { frequency: 'daily', firstDate: '2016-01-01', periodDates: { '2020-02-29': '' } } });
-  const rows = repository.overdueControls('2026-01-01');
+  const rows = projectOverdueControls(repository.overdueCandidates('2026-01-01'), '2026-01-01');
   assert.equal(rows.length, 3652); // Ten years include three leap days; one checkpoint was canceled.
   assert.equal(rows[0].dueDate, '2016-01-01');
   assert.equal(rows.at(-1).dueDate, '2025-12-31');

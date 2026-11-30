@@ -161,14 +161,16 @@ test('overdue workbooks use the local export date and keep only compact control 
     const planning = report === PLANNING_REPORT;
     const entry = { instructionNumber: '0007', title: '=1+1', executor: 'Петров',
       ...(planning && { planItem: '01.2', activity: 'Проверить документы' }) };
-    const controls = [{ ...entry, dueDate: '2020-10-01', controlKind: 'checkpoint' },
-      { ...entry, dueDate: '2020-10-03', controlKind: 'deadline' }];
+    const candidates = [{ ...entry, id: 1, deadline: '2020-10-03',
+      controlSchedule: JSON.stringify({ frequency: 'custom', customDates: ['2020-10-01'] }) }];
     let cutOff;
-    const repository = { overdueControls(today) { cutOff = today; return structuredClone(controls); } };
+    const repository = { *overdueCandidates(today) { cutOff = today; yield* candidates; } };
     const filePath = path.join(directory, report.sheet + '.xlsx');
     const dialog = { async showSaveDialog(_window, options) {
       assert.match(options.defaultPath, new RegExp('^' + report.sheet + ' — просроченные контроли '));
-      controls.length = 0;
+      candidates[0].title = 'Changed during the dialog';
+      candidates[0].controlSchedule = '';
+      candidates.length = 0;
       return { filePath };
     } };
     const service = new ExcelExportService({ database, repository, report, dialog, getWindow: () => null });

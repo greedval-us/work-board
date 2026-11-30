@@ -1,56 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { compileScript, parse } from '@vue/compiler-sfc';
 import { createPinia } from 'pinia';
 import {
-  callWithAsyncErrorHandling, createRenderer, getCurrentInstance, h,
+  callWithAsyncErrorHandling, getCurrentInstance, h,
   nextTick, onBeforeUnmount, onMounted, shallowRef,
 } from 'vue';
 import { useAppStore } from '../../src/renderer/app/appStore.js';
 import { useErrorStore } from '../../src/renderer/app/errorStore.js';
+import { loadSfc } from '../helpers/vueSfc.js';
+import { createTreeRenderer, findNode } from '../helpers/vueTreeRenderer.js';
 
 // Compile the shipped component so the test covers its real hooks and template.
-const filename = path.resolve('src/renderer/app/ErrorBoundary.vue');
-const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename });
-const compiled = compileScript(descriptor, { id: 'boundary-test', inlineTemplate: true }).content
-  .replaceAll('from "vue"', `from "${import.meta.resolve('vue')}"`)
-  .replaceAll("from 'vue'", `from '${import.meta.resolve('vue')}'`)
-  .replace("from './errorStore.js'", `from '${pathToFileURL(path.resolve('src/renderer/app/errorStore.js')).href}'`);
-const { default: ErrorBoundary } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
-
-function renderer() {
-  return createRenderer({
-    createElement: type => ({ type, children: [], props: {} }),
-    createText: text => ({ text }), createComment: text => ({ text }),
-    setText: (node, text) => { node.text = text; },
-    setElementText: (node, text) => { node.text = text; },
-    parentNode: node => node?.parent,
-    nextSibling: node => node?.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
-    patchProp: (node, key, _old, value) => { node.props[key] = value; },
-    insert(node, parent, anchor) {
-      if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
-      node.parent = parent;
-      const index = anchor ? parent.children.indexOf(anchor) : -1;
-      if (index < 0) parent.children.push(node);
-      else parent.children.splice(index, 0, node);
-    },
-    remove(node) {
-      const parent = node?.parent;
-      if (parent) { parent.children.splice(parent.children.indexOf(node), 1); node.parent = null; }
-    },
-  });
-}
-
-function findNode(node, predicate) {
-  if (predicate(node)) return node;
-  for (const child of node.children ?? []) {
-    const found = findNode(child, predicate);
-    if (found) return found;
-  }
-}
+const ErrorBoundary = await loadSfc(new URL('../../src/renderer/app/ErrorBoundary.vue', import.meta.url), { id: 'boundary-test' });
 
 function fixture(t) {
   t.mock.method(console, 'error', () => {});
@@ -78,7 +39,7 @@ function fixture(t) {
     },
   };
   const root = { children: [] };
-  const app = renderer().createApp({
+  const app = createTreeRenderer().createApp({
     render: () => h(ErrorBoundary, { ref: value => { boundary = value; } }, {
       default: () => [h(Child), sibling.value ? h(sibling.value) : null],
     }),

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router';
 import { Archive, CalendarDays, Columns3, RefreshCw, SearchX, Table2 } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
@@ -9,6 +9,7 @@ import { useAppStore } from '../../app/appStore.js';
 import PageHeading from '../../ui/PageHeading.vue';
 import ConfirmDialog from '../../ui/ConfirmDialog.vue';
 import ExportOpenWarning from '../../ui/ExportOpenWarning.vue';
+import { useDayClock } from '../../ui/useDayClock.js';
 import ControlFilters from './components/ControlFilters.vue';
 import ControlPagination from './components/ControlPagination.vue';
 import ControlTable from './components/ControlTable.vue';
@@ -41,7 +42,6 @@ const filterDocumentTypes = computed(() => {
 const displayedRecord = shallowRef(null);
 const displayedGeneration = shallowRef(null);
 const displayedKey = shallowRef(0);
-let midnightTimer;
 let surfaceVersion = 0;
 let disposed = false;
 let focusResultsAfterClosure = false;
@@ -106,13 +106,7 @@ async function chooseExportFormat() {
   if (isCurrent() && document.activeElement === document.body) exportButton.value?.focus({ preventScroll: true });
 }
 
-function updateDate() {
-  updateToday();
-  clearTimeout(midnightTimer);
-  const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  midnightTimer = setTimeout(updateDate, next.getTime() - now.getTime() + 100);
-}
+useDayClock(() => updateToday(), { startOnMount: true, visibility: true, midnightGraceMs: 100 });
 
 function guardDraft() {
   if (editor.value) return editor.value.requestClose();
@@ -124,8 +118,7 @@ const unregisterGuard = app.registerUnsavedGuard(guardDraft);
 onBeforeRouteLeave(guardDraft);
 defineExpose({ requestClose: guardDraft });
 
-onMounted(() => { updateDate(); window.addEventListener('focus', updateDate); document.addEventListener('visibilitychange', updateDate); });
-onBeforeUnmount(() => { disposed = true; surfaceVersion++; unregisterGuard(); clearTimeout(midnightTimer); window.removeEventListener('focus', updateDate); document.removeEventListener('visibilitychange', updateDate); });
+onBeforeUnmount(() => { disposed = true; surfaceVersion++; unregisterGuard(); });
 </script>
 
 <template>

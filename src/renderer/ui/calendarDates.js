@@ -34,10 +34,10 @@ export function moveMonth(month, delta) {
   return boundedLocalDate(date).slice(0, 7);
 }
 
-export function millisecondsUntilTomorrow(now = new Date()) {
+export function millisecondsUntilTomorrow(now = new Date(), graceMs = MIDNIGHT_TIMER_GRACE_MS) {
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(0, 0, 0, MIDNIGHT_TIMER_GRACE_MS);
+  tomorrow.setHours(0, 0, 0, graceMs);
   return tomorrow.getTime() - now.getTime();
 }
 

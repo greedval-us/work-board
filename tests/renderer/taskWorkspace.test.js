@@ -7,7 +7,7 @@ import { useCalendar } from '../../src/renderer/features/calendar/useCalendar.js
 import { useTaskWorkspace } from '../../src/renderer/features/tasks/useTaskWorkspace.js';
 import { transportFixture } from '../helpers/desktopTransport.js';
 
-function fixture(t, listTasks) {
+function fixture(t, listTasks, options = {}) {
   const scope = effectScope();
   t.after(() => scope.stop());
   let appGuard;
@@ -19,6 +19,7 @@ function fixture(t, listTasks) {
   });
   const workspace = scope.run(() => useTaskWorkspace({
     app, taskStore, service: { listTasks }, now: () => new Date(2026, 10, 20, 12), trackDate: false,
+    ...options,
     registerRouteLeave(guard) { routeGuard = guard; },
   }));
   return { app, workspace, scope, appGuard: () => appGuard, routeGuard: () => routeGuard };
@@ -102,6 +103,36 @@ test('temporarily blocking database actions keeps the current draft until the da
   app.database = { ready: false, generation: 1 };
   assert.equal(workspace.editing.value, null);
   assert.equal(appGuard()(), true);
+});
+
+test('resuming tasks refreshes the agenda date without moving a selected month', async t => {
+  const previousWindow = globalThis.window;
+  const focusTarget = new EventTarget();
+  globalThis.window = focusTarget;
+  t.after(() => { globalThis.window = previousWindow; });
+  let now = new Date(2026, 10, 30, 23, 59);
+  const requests = [];
+  const { workspace } = fixture(t, async request => { requests.push(request); return []; }, {
+    now: () => now, trackDate: true,
+  });
+  await workspace.refresh();
+  assert.deepEqual(requests, [{ generation: 1, agendaDate: '2026-11-30' }]);
+
+  now = new Date(2026, 11, 1, 9);
+  focusTarget.dispatchEvent(new Event('focus'));
+  await workspace.refresh();
+  assert.equal(workspace.today.value, '2026-12-01');
+  assert.deepEqual(requests[1], { generation: 1, agendaDate: '2026-12-01' });
+
+  workspace.month.value = '2027-02';
+  await workspace.refresh();
+  assert.deepEqual(requests[2], { generation: 1, month: '2027-02' });
+  now = new Date(2026, 11, 2, 9);
+  focusTarget.dispatchEvent(new Event('focus'));
+  await Promise.resolve();
+  assert.equal(workspace.today.value, '2026-12-02');
+  assert.equal(workspace.month.value, '2027-02');
+  assert.equal(requests.length, 3);
 });
 
 test('the task list opens independently and shares pending writes with the calendar', async t => {
