@@ -151,8 +151,8 @@ npm run test:package:legacy
 npm run test:desktop:legacy
 ```
 
-Установщик `Work Board Setup 0.1.0-win7-10-ia32.exe` и portable
-`Work Board 0.1.0-win7-10-ia32.exe` находятся в `release/legacy-win32/`.
+Установщик `Work Board Setup 1.0.0-win7-10-ia32.exe` и portable
+`Work Board 1.0.0-win7-10-ia32.exe` находятся в `release/legacy-win32/`.
 Эта x86-сборка работает также на 64-разрядной Windows через WOW64. Node.js на
 компьютере пользователя устанавливать не требуется. Сборка выполняется на современной Windows
 с Node.js 24; требования к машине разработчика не являются требованиями к установленной программе.
