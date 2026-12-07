@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import asar from '@electron/asar';
+import * as asar from '@electron/asar';
 import { NtExecutable, NtExecutableResource } from 'pe-library';
 import modernPackaging from '../electron-builder.config.cjs';
 import {
