@@ -25,7 +25,25 @@ export async function verifyAnalytics(driver, fixture, { generation }) {
   const totals = (...values) => ['total', 'closed', 'active', 'overdue'].slice(0, values.length).map((key, index) =>
     `document.querySelector('[data-metric=${key}]')?.textContent.trim() === '${values[index]}'`).join(' && ');
 
-  await navigate('/analytics', 'Аналитика контроля');
+  const entering = await js(`(async () => {
+    const main = document.querySelector('.main-content');
+    document.querySelector('nav a[href="#/analytics"]').click();
+    let sawAnimation = false;
+    for (let frame = 0; frame < ${driver.timing.entranceMountFrames}; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      if (!main.querySelector('.analytics-page.workspace-enter-active')) {
+        if (sawAnimation) break;
+        continue;
+      }
+      sawAnimation = true;
+      const overflow = getComputedStyle(main).overflowY;
+      if (overflow === 'scroll' || (overflow === 'auto' && main.scrollHeight > main.clientHeight)) {
+        return 'outer scrollbar appeared';
+      }
+    }
+    return sawAnimation ? 'no outer scrollbar' : 'entrance animation missing';
+  })()`);
+  assert.equal(entering, 'no outer scrollbar');
   await wait(totals(monthTotal, primaryCheckpointsThisMonth, 28, 0));
   assert.equal(await js("[...document.querySelectorAll('.analytics-page h2')].some(heading => heading.textContent.trim() === 'Статусы исполнения')"), false);
   const executorMetric = (label, metric) => js(`document.querySelector(${JSON.stringify(`[data-executor=${JSON.stringify(label)}] [data-executor-metric=${metric}]`)})?.textContent.trim()`);
@@ -154,4 +172,26 @@ export async function verifyAnalytics(driver, fixture, { generation }) {
   assert.equal(await js("document.querySelector('.main-content').scrollWidth > document.querySelector('.main-content').clientWidth"), false);
   await screenshot('analytics-compact.png');
   await resizeDefault();
+
+  const { id: historyId } = await api('instructions', 'create', { generation, data: {
+    controlDate: '2020-01-01', deadline: '2021-12-01', instructionNumber: 'История', title: 'История контроля',
+    executor: primaryExecutor, controlSchedule: { frequency: 'monthly', firstDate: '2020-01-01' },
+  } });
+  try {
+    await click('Обновить', '.analytics-page-heading button');
+    await wait("document.querySelectorAll('.analytics-months li').length >= 24");
+    assert.ok(await js('document.documentElement.scrollHeight <= innerHeight'), 'Monthly history makes the document scroll');
+    assert.ok(await js(`(() => {
+      const months = document.querySelector('.analytics-months');
+      return months.scrollWidth <= months.clientWidth;
+    })()`), 'Monthly history makes the chart scroll horizontally');
+    assert.ok(await js(`(() => {
+      const months = document.querySelector('.analytics-months');
+      months.scrollTop = months.scrollHeight;
+      return months.scrollTop > 0 && months.lastElementChild.getBoundingClientRect().bottom <= months.getBoundingClientRect().bottom + 1;
+    })()`), 'The last month must be reachable within the chart');
+  } finally {
+    await api('instructions', 'remove', { generation, id: historyId });
+    await click('Обновить', '.analytics-page-heading button');
+  }
 }

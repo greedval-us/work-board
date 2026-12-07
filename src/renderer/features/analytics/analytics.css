@@ -110,7 +110,7 @@
 .analytics-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 9px; color: var(--muted); font-size: calc(11px + var(--app-font-offset)); }
 .analytics-chart-legend > span { display: flex; align-items: center; gap: 5px; }
 .analytics-chart-legend i { width: 7px; height: 7px; border-radius: 50%; }
-.analytics-months { display: grid; align-content: start; gap: 5px; min-height: 0; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; scrollbar-width: thin; }
+.analytics-months { position: relative; display: grid; align-content: start; gap: 5px; min-height: 0; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; scrollbar-width: thin; }
 .analytics-months li { display: flex; align-items: center; gap: 8px; font-size: calc(11px + var(--app-font-offset)); }
 .analytics-month-label, .analytics-month-value { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .analytics-month-label { color: var(--muted); }
@@ -123,7 +123,7 @@
 .analytics-empty h2 { color: var(--text); font-size: calc(18px + var(--app-font-offset)); font-weight: 620; letter-spacing: -.03em; }
 .analytics-empty p { max-width: 48ch; font-size: calc(12px + var(--app-font-offset)); }
 .analytics-empty .analytics-button { margin-top: 8px; }
-.analytics-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.analytics-sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .analytics-executors, .analytics-instructions, .analytics-timeline { display: flex; flex-direction: column; min-height: 0; }
 .analytics-executors { flex: 0 1 auto; }
