@@ -9,7 +9,11 @@
     "jszip": "3.10.2"
   },
   "overrides": {
+    "archiver-utils": {
+      "glob": "npm:fast-glob@3.3.3"
+    },
     "exceljs": {
+      "unzipper": "0.12.5",
       "uuid": "11.1.1"
     }
   }
