@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
 import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import { effectScope, reactive, shallowRef } from 'vue';
 import { useAppStore } from '../../src/renderer/app/appStore.js';
@@ -204,6 +205,67 @@ test('resuming tasks refreshes the agenda date without moving a selected month',
   assert.equal(workspace.today.value, '2026-12-02');
   assert.equal(workspace.month.value, '2027-02');
   assert.equal(requests.length, 3);
+});
+
+test('the locked agenda waits for unlock and keeps the draft and status while catching up with the day', async t => {
+  const previousWindow = globalThis.window;
+  const focusTarget = new EventTarget();
+  globalThis.window = focusTarget;
+  t.after(() => { globalThis.window = previousWindow; });
+  let day = 20;
+  const requests = [];
+  const { app, workspace } = fixture(t, request => {
+    requests.push(request);
+    return taskPage([{ id: day }]);
+  }, { now: () => new Date(2026, 10, day), trackDate: true });
+  await workspace.refresh();
+  workspace.status.value = 'open';
+  await workspace.refresh();
+  workspace.newTask();
+  const draft = workspace.editing.value;
+  app.workspaceLocked = true;
+  day++;
+  focusTarget.dispatchEvent(new Event('focus'));
+  await flush();
+  assert.equal(requests.length, 2);
+  day++;
+  app.workspaceLocked = false;
+  await flush();
+  focusTarget.dispatchEvent(new Event('focus'));
+  await flush();
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests.at(-1), { generation: 1, agendaDate: '2026-11-22', status: 'open', page: 1 });
+  assert.equal(workspace.editing.value, draft);
+  assert.deepEqual(workspace.tasks.value, [{ id: 22 }]);
+
+  workspace.month.value = '2027-02';
+  await workspace.refresh();
+  app.workspaceLocked = true;
+  day++;
+  app.workspaceLocked = false;
+  await flush();
+  assert.equal(workspace.today.value, '2026-11-23');
+  assert.equal(workspace.month.value, '2027-02');
+  assert.equal(requests.length, 4);
+});
+
+test('a queued task page interrupted by locking resumes once with the newest revision', async t => {
+  const pages = [];
+  const { app, workspace } = fixture(t, ({ page }) => {
+    pages.push(page);
+    return { ...taskPage([{ id: page }]), page, total: 101, pageCount: 2 };
+  });
+  await workspace.refresh();
+  const nextPage = workspace.loadPage(2);
+  app.workspaceLocked = true;
+  await nextPage;
+  assert.deepEqual(pages, [1]);
+  app.workspaceLocked = false;
+  app.revision++;
+  await flush();
+  assert.deepEqual(pages, [1, 2]);
+  assert.equal(workspace.result.value.page, 2);
+  assert.equal(workspace.loading.value, false);
 });
 
 test('the task list opens independently and shares pending writes with the calendar', async t => {

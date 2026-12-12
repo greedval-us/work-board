@@ -128,25 +128,26 @@ export function selectSeriesOccurrences(tasks, moves, day, { preferUpcoming }) {
   return occurrences;
 }
 
-export function listTaskOccurrences(tasks, moves, completions, { from, to }) {
+export function* seriesOccurrencesInRange(tasks, moves, { from, to }) {
   const movesByTask = groupOccurrenceMoves(moves);
-  const completed = new Set(completions.map(({ taskId, date }) => `${taskId}:${date}`));
-  const occurrences = [];
   for (const task of tasks) {
-    if (!task.recurrence) {
-      occurrences.push(task);
-      continue;
-    }
+    if (!task.recurrence) continue;
     const taskMoves = movesByTask.get(task.id) ?? [];
     const movedOriginals = new Set(taskMoves.map(move => move.originalDate));
     for (const date of taskOccurrenceDates(task, { from, to })) {
-      if (!movedOriginals.has(date)) occurrences.push(occurrenceView(task, date, completed.has(`${task.id}:${date}`)));
+      if (!movedOriginals.has(date)) yield { task, date, originalDate: date };
     }
     for (const { date, originalDate } of taskMoves) {
-      if (date >= from && date <= to) {
-        occurrences.push(occurrenceView(task, date, completed.has(`${task.id}:${originalDate}`), originalDate));
-      }
+      if (date >= from && date <= to) yield { task, date, originalDate };
     }
+  }
+}
+
+export function listTaskOccurrences(tasks, moves, completions, range) {
+  const completed = new Set(completions.map(({ taskId, date }) => `${taskId}:${date}`));
+  const occurrences = tasks.filter(task => !task.recurrence);
+  for (const { task, date, originalDate } of seriesOccurrencesInRange(tasks, moves, range)) {
+    occurrences.push(occurrenceView(task, date, completed.has(`${task.id}:${originalDate}`), originalDate));
   }
   return occurrences.sort((left, right) => left.date.localeCompare(right.date) || left.id - right.id);
 }

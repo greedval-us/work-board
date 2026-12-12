@@ -132,6 +132,19 @@ test('custom moves preserve the configured source and use the effective date for
   assert.equal(control.getNextControlCheckpoint({ ...moved, marks: [{ date: '2026-01-31', text: 'Готово', actualDate: '2026-02-03' }] }, bounds.deadline), '2026-02-02');
 });
 
+test('a shortened mixed schedule retains explicit moves but retires inactive recurring origins', () => {
+  const deadline = '2026-02-28';
+  const schedule = control.validateControlSchedule({
+    ...monthly, customDates: ['2026-03-15'],
+    moves: [{ from: '2026-03-15', to: '2026-02-15' }, { from: '2026-03-31', to: '2026-02-16' }],
+  }, { ...bounds, deadline });
+  assert.deepEqual(control.listControlCheckpoints(schedule, { from: '2026-02-01', to: '2026-03-31', deadline }), [
+    { date: '2026-02-15', originalDate: '2026-03-15', mark: '', scheduled: true },
+    { date: '2026-02-28', mark: '', scheduled: true },
+  ]);
+  assert.equal(control.isScheduledDate(schedule, '2026-03-15', deadline), false);
+});
+
 test('saved moves may swap two scheduled dates while completion stays attached to the effective date', () => {
   const schedule = control.validateControlSchedule({
     frequency: 'custom', customDates: ['2026-02-01', '2026-02-02'],

@@ -52,6 +52,7 @@ export function createAnalyticsStore({ getApp = useAppStore, planning = false,
     }
 
     async function refresh({ force = false, keepData = false } = {}) {
+      if (app.workspaceLocked) return false;
       syncDay();
       if (!ready.value) { requests.invalidate(); data.value = null; loading.value = false; return Promise.resolve(false); }
       const key = keyFor();
@@ -108,8 +109,22 @@ export function createAnalyticsStore({ getApp = useAppStore, planning = false,
       return refresh({ keepData: true });
     }
     function acquire() { consumers++; void refresh(); let released = false; return () => { if (!released) { consumers--; released = true; } }; }
+
+    function invalidateRead() {
+      requests.invalidate();
+      loadedKey = undefined;
+      loading.value = false;
+    }
+
+    // A lock pauses reads without resetting the executor, page or draft.
+    watch(() => app.workspaceLocked, locked => {
+      if (locked && loading.value) invalidateRead();
+      if (!locked && consumers) void refresh();
+    }, { flush: 'sync' });
     watch([() => app.database?.generation, ready, () => app.revision], ([generation, databaseReady], [previousGeneration, previousReady]) => {
-      requests.invalidate(); loadedKey = undefined; data.value = null; error.value = ''; loading.value = false;
+      invalidateRead();
+      data.value = null;
+      error.value = '';
       if (generation !== previousGeneration || databaseReady !== previousReady) {
         draftFilters.executor = '';
         appliedFilters.value = { ...appliedFilters.value, executor: '' };

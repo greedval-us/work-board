@@ -1,7 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createPinia, disposePinia } from 'pinia';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { loadSfc } from '../helpers/vueSfc.js';
+import { createTreeRenderer, findNode } from '../helpers/vueTreeRenderer.js';
 import { getTaskPriorityPresentation } from '../../src/renderer/features/calendar/taskPriorities.js';
 import { calendarDayUrgency, presentCalendarCheckpoints, presentCalendarRecords } from '../../src/renderer/features/calendar/calendarRecords.js';
+
+test('calendar deadline and checkpoint links follow the registry when mounted away from the root', async t => {
+  const component = new URL('../../src/renderer/features/calendar/components/CalendarDayLists.vue', import.meta.url);
+  const DayLists = await loadSfc(component, { id: 'calendar-day-links' });
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/', component: {} }, { path: '/registry', name: 'Registry', component: {} },
+  ] });
+  const date = '2026-12-12';
+  const record = { instructionNumber: '1', title: 'Проверка', executor: 'Иванов' };
+  const app = createTreeRenderer().createApp(DayLists, {
+    date, today: date, tasks: [],
+    instructions: [{ ...record, id: 4, deadline: date, status: 'pending' }],
+    checkpoints: [{ ...record, instructionId: 5, date, scheduled: true, mark: '' }],
+  });
+  const root = { children: [] };
+  const pinia = createPinia();
+  app.use(pinia).use(router).mount(root);
+  t.after(() => { app.unmount(); disposePinia(pinia); });
+  const linksTo = url => findNode(root, node => node.props?.href === url);
+  assert.ok(linksTo('/registry?instruction=4'));
+  assert.ok(linksTo('/registry?instruction=5&checkpoint=2026-12-12'));
+});
 
 test('a month colors past days with pending plan or registry controls, respecting completed parents and the planning switch', () => {
   const today = '2026-11-26';

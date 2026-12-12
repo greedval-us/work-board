@@ -1,13 +1,14 @@
 import { validateDate } from '../../../shared/dates.js';
 import { validateDateRange } from '../../../shared/validation.js';
 import {
-  listTaskOccurrences, occurrenceView, originalOccurrenceDate, selectSeriesOccurrences,
+  listTaskOccurrences, occurrenceView, originalOccurrenceDate, selectSeriesOccurrences, seriesOccurrencesInRange,
 } from '../../domain/taskOccurrences.js';
 
 const TASK_COLUMNS = `id, title, date, description, priority, completed, recurrence,
   created_at AS createdAt, updated_at AS updatedAt`;
 const SELECT_TASKS = `SELECT ${TASK_COLUMNS} FROM calendar_tasks`;
 const SELECT_MOVES = 'SELECT task_id AS taskId, original_date AS originalDate, target_date AS date FROM calendar_task_moves';
+const MOVED_INTO_RANGE = 'id IN (SELECT task_id FROM calendar_task_moves WHERE target_date BETWEEN $from AND $to)';
 
 function fromRow(row) {
   if (!row) return null;
@@ -67,26 +68,52 @@ export function agendaTasks(database, day) {
   return withSeriesOccurrences(database.connection, listStoredTasks(database), day, { preferUpcoming: true });
 }
 
-export function agendaPageQuery(connection, day, status) {
-  // Only the series need a JS projection. Keep one-time tasks and all descriptions in SQLite until paging.
-  const series = connection.prepare("SELECT id, date, recurrence FROM calendar_tasks WHERE recurrence <> ''").all().map(fromRow);
-  const occurrences = series.length
-    ? selectSeriesOccurrences(series, listOccurrenceMoves(connection), day, { preferUpcoming: true }) : [];
-  const values = [JSON.stringify(occurrences.map(({ task, date, originalDate }) => [task.id, date, originalDate]))];
+function movesInRange(connection, range) {
+  return connection.prepare(`${SELECT_MOVES}
+    WHERE original_date BETWEEN $from AND $to OR target_date BETWEEN $from AND $to`).all(range);
+}
+
+function seriesDates(connection, range, agendaDate) {
+  const select = "SELECT id, date, recurrence FROM calendar_tasks WHERE recurrence <> ''";
+  if (range) {
+    const series = connection.prepare(`${select} AND (date <= $to OR ${MOVED_INTO_RANGE})`).all(range).map(fromRow);
+    return series.length ? seriesOccurrencesInRange(series, movesInRange(connection, range), range) : [];
+  }
+  const series = connection.prepare(select).all().map(fromRow);
+  return series.length ? selectSeriesOccurrences(series, listOccurrenceMoves(connection), agendaDate, { preferUpcoming: true }) : [];
+}
+
+// Project only series in JS. Keep one-time tasks in SQLite and join completions by the date before any move.
+function occurrenceSource(connection, { range, agendaDate }) {
+  const dates = Array.from(seriesDates(connection, range, agendaDate), ({ task, date, originalDate }) => [task.id, date, originalDate]);
+  const values = range ? [range.from, range.to] : [];
+  values.push(JSON.stringify(dates));
   const source = `FROM (
-    SELECT id, date AS due, NULL AS origin, completed AS done FROM calendar_tasks WHERE recurrence = ''
+    SELECT id, date AS due, NULL AS origin, completed AS done FROM calendar_tasks
+    WHERE recurrence = '' ${range ? 'AND date BETWEEN ? AND ?' : ''}
     UNION ALL
     SELECT json_extract(s.value, '$[0]'), json_extract(s.value, '$[1]'), json_extract(s.value, '$[2]'), c.task_id IS NOT NULL
     FROM json_each(?) AS s LEFT JOIN calendar_task_completions AS c
       ON c.task_id = json_extract(s.value, '$[0]') AND c.date = json_extract(s.value, '$[2]') AND c.archived = 0
-  ) ${status === 'all' ? '' : 'WHERE done = ?'}`;
+  )`;
+  return { source, values, hasSeries: dates.length > 0 };
+}
+
+export function occurrenceCounts(connection, range) {
+  const { source, values } = occurrenceSource(connection, { range });
+  return connection.prepare(`SELECT due AS date, done AS completed, COUNT(*) AS total ${source} GROUP BY due, done`).iterate(...values);
+}
+
+export function taskPageQuery(connection, view, status) {
+  const { source, values, hasSeries } = occurrenceSource(connection, view);
+  const filtered = status === 'all' ? source : `${source} WHERE done = ?`;
   if (status !== 'all') values.push(Number(status === 'completed'));
-  const { total } = connection.prepare(`SELECT COUNT(*) AS total ${source}`).get(...values);
+  const { total } = connection.prepare(`SELECT COUNT(*) AS total ${filtered}`).get(...values);
   return {
-    total, hasSeries: occurrences.length > 0,
+    total, hasSeries,
     read(limit, offset) {
       const rows = connection.prepare(`SELECT ${TASK_COLUMNS}, due, origin, done
-        FROM (SELECT * ${source} ORDER BY due, id LIMIT ? OFFSET ?)
+        FROM (SELECT * ${filtered} ORDER BY due, id LIMIT ? OFFSET ?)
         JOIN calendar_tasks USING (id) ORDER BY due, id`).all(...values, limit, offset);
       return rows.map(({ due, origin, done, ...row }) => {
         const task = fromRow(row);
@@ -107,9 +134,8 @@ export function overdueTasks(connection, day) {
 export function occurrencesInRange(connection, range) {
   const tasks = connection.prepare(`${SELECT_TASKS}
     WHERE (date <= $to AND (date >= $from OR recurrence <> ''))
-      OR id IN (SELECT task_id FROM calendar_task_moves WHERE target_date BETWEEN $from AND $to)`).all(range).map(fromRow);
-  const moves = connection.prepare(`${SELECT_MOVES}
-    WHERE original_date BETWEEN $from AND $to OR target_date BETWEEN $from AND $to`).all(range);
+      OR ${MOVED_INTO_RANGE}`).all(range).map(fromRow);
+  const moves = movesInRange(connection, range);
   const completions = connection.prepare(`SELECT task_id AS taskId, date FROM calendar_task_completions
     WHERE date BETWEEN $from AND $to AND archived = 0
     UNION ALL

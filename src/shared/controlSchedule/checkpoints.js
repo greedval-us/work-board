@@ -1,7 +1,7 @@
 import { DATE_LIMITS } from '../constants/dates.js';
 import { isDate } from '../dates.js';
 import { isControlPeriodOverridden } from './periods.js';
-import { scheduledDateLookup, scheduledDates } from './recurrence.js';
+import { isScheduledDate, scheduleOriginLookup, scheduledDates } from './recurrence.js';
 
 function scheduleMoves(schedule) {
   return new Map((schedule.moves ?? []).filter(move => isDate(move.from) && isDate(move.to))
@@ -10,7 +10,7 @@ function scheduleMoves(schedule) {
 
 function changedPlan(schedule, moves, from, to, deadline) {
   const changed = new Map();
-  const scheduled = scheduledDateLookup(schedule, deadline);
+  const scheduled = scheduleOriginLookup(schedule, deadline);
   for (const [originalDate, date] of moves) {
     if (date >= from && date <= to && !isControlPeriodOverridden(schedule, date)
       && scheduled(originalDate)) {
@@ -73,6 +73,16 @@ export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
 
 export function listControlCheckpoints(schedule, bounds) {
   return [...iterateControlCheckpoints(schedule, bounds)];
+}
+
+export function hasUnmarkedControlCheckpoint(schedule, date, deadline) {
+  if (!schedule) return false;
+  // A plain schedule has no overrides or history to merge for a single day.
+  if (!schedule.moves?.length && !schedule.periodDates && !schedule.marks?.length) {
+    return isScheduledDate(schedule, date, deadline);
+  }
+  const row = iterateControlCheckpoints(schedule, { from: date, to: date, deadline }).next().value;
+  return Boolean(row?.scheduled && !row.mark);
 }
 
 export function getNextControlCheckpoint(schedule, deadline) {

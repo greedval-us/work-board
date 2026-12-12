@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { ArrowUpRight } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
 import { formatDate } from '../../../shared/dates.js';
+import { NOTIFICATION_KIND_LABELS as kinds } from '../../../shared/constants/notifications.js';
 import { notificationKey, notificationTitle } from '../../../shared/notificationReference.js';
 import { groupNotifications, NOTIFICATION_GROUP_SIZE, UPCOMING_DEADLINES } from './notificationGroups.js';
 
@@ -16,8 +17,6 @@ const props = defineProps({
   openItem: { type: Function, required: true },
 });
 const visibleCounts = defineModel('visibleCounts', { type: Object, required: true });
-const kinds = { instruction: 'Указание', task: 'Задача', checkpoint: 'Промежуточный контроль',
-  plan: 'План', planCheckpoint: 'Промежуточный контроль плана' };
 const groups = computed(() => groupNotifications(props.items, props.today).map(group => ({
   ...group, visible: group.items.slice(0, visibleCounts.value[group.key] ?? NOTIFICATION_GROUP_SIZE),
 })));
@@ -39,7 +38,7 @@ function showMore(group) {
         <ul class="notification-list">
           <li v-for="item in group.visible" :key="notificationKey(item)" :class="{ 'notification-unread': item.unread }">
             <button type="button" class="notification-record" data-notification-action="open-item" :disabled="busy" @click="openItem(item)">
-              <span class="notification-record-heading"><span>{{ kinds[item.kind] }}<template v-if="item.instructionNumber"> · № {{ item.instructionNumber }}</template></span><ArrowUpRight :size="14" aria-hidden="true" /></span>
+              <span class="notification-record-heading"><span>{{ kinds[item.kind] ?? 'Уведомление' }}<template v-if="item.instructionNumber"> · № {{ item.instructionNumber }}</template></span><ArrowUpRight :size="14" aria-hidden="true" /></span>
               <strong>{{ notificationTitle(item) }}</strong>
               <span class="notification-record-meta"><span class="notification-urgency" :class="`notification-${group.key}`">{{ group.title }}</span><time :datetime="item.date">{{ formatDate(item.date) }}</time><span v-if="item.unread" class="notification-unread-label">Не прочитано</span></span>
             </button>

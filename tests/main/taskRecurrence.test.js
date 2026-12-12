@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate, migrations } from '../../src/main/database/migrations.js';
+import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
 import { TaskRepository } from '../../src/main/repositories/TaskRepository.js';
+import { CalendarService } from '../../src/main/services/CalendarService.js';
 import { planOccurrenceUpdate } from '../../src/main/domain/taskOccurrences.js';
+import { TASK_PAGE_SIZE } from '../../src/shared/constants/taskList.js';
 
 function openConnection(t) {
   const connection = new DatabaseSync(':memory:');
@@ -121,18 +124,7 @@ test('task pages bound the IPC reply, clamp the last page and preserve unpaged r
   }
 });
 
-test('agenda pages read only the selected task details and match unpaged results across moves and statuses', t => {
-  const { connection, tasks } = fixture(t);
-  const agendaDate = '2026-11-16';
-  for (let n = 0; n < 205; n++) {
-    tasks.create({ date: n % 3 ? agendaDate : '2026-11-18', title: String(n), description: 'Отчёт', completed: n % 2 === 0 });
-  }
-  const weekly = tasks.create({ date: agendaDate, title: 'Еженедельно', recurrence: { frequency: 'weekly' } });
-  tasks.updateOccurrence(weekly.id, agendaDate, true);
-  tasks.moveOccurrence(weekly.id, agendaDate, '2026-11-17');
-  const old = tasks.create({ date: '2026-11-01', title: 'Ранее', recurrence: { frequency: 'custom' } });
-  tasks.moveOccurrence(old.id, '2026-11-01', '2026-11-02');
-  const expected = ['all', 'open', 'completed'].map(status => [status, tasks.list({ agendaDate, status })]);
+function countTaskDetails(t, connection) {
   const prepare = connection.prepare.bind(connection);
   let detailsRead = 0;
   t.mock.method(connection, 'prepare', sql => {
@@ -147,13 +139,35 @@ test('agenda pages read only the selected task details and match unpaged results
     }
     return statement;
   });
+  return () => detailsRead;
+}
+
+function checkTaskPages(t, view) {
+  const { connection, tasks } = fixture(t);
+  const agendaDate = '2026-11-16';
+  for (let n = 0; n < 205; n++) {
+    tasks.create({ date: n % 3 ? agendaDate : '2026-11-18', title: String(n), description: 'Отчёт', completed: n % 2 === 0 });
+  }
+  const weekly = tasks.create({ date: agendaDate, title: 'Еженедельно', recurrence: { frequency: 'weekly' } });
+  tasks.updateOccurrence(weekly.id, agendaDate, true);
+  tasks.moveOccurrence(weekly.id, agendaDate, '2026-11-17');
+  tasks.moveOccurrence(weekly.id, '2026-11-30', '2026-12-01');
+  const future = tasks.create({ date: '2026-12-01', title: 'Позже', recurrence: { frequency: 'custom' } });
+  tasks.updateOccurrence(future.id, '2026-12-01', true);
+  tasks.moveOccurrence(future.id, '2026-12-01', '2026-11-16');
+  const old = tasks.create({ date: '2026-11-01', title: 'Ранее', recurrence: { frequency: 'custom' } });
+  tasks.moveOccurrence(old.id, '2026-11-01', '2026-11-02');
+  const expected = ['all', 'open', 'completed'].map(status => [status, tasks.list({ ...view, status })]);
+  const detailsRead = countTaskDetails(t, connection);
   for (const [status, rows] of expected) {
-    const pageCount = Math.ceil(rows.length / 100);
+    const pageCount = Math.ceil(rows.length / TASK_PAGE_SIZE);
     const items = [];
     for (let page = 1; page <= pageCount; page++) {
-      detailsRead = 0;
-      const result = tasks.list({ agendaDate, status, page });
-      assert.equal(detailsRead, result.items.length);
+      const before = detailsRead();
+      const requested = page === pageCount ? page + 1 : page;
+      const result = tasks.list({ ...view, status, page: requested });
+      assert.equal(detailsRead() - before, result.items.length);
+      assert.equal(result.page, page);
       assert.equal(result.total, rows.length);
       assert.equal(result.pageCount, pageCount);
       assert.equal(result.hasSeries, true);
@@ -161,7 +175,50 @@ test('agenda pages read only the selected task details and match unpaged results
     }
     assert.deepEqual(items, rows);
   }
-  assert.throws(() => tasks.list({ agendaDate, month: '2026-11', page: 1 }), { code: 'VALIDATION' });
+}
+
+test('agenda pages read only the selected task details and match unpaged results across moves and statuses', t => {
+  checkTaskPages(t, { agendaDate: '2026-11-16' });
+});
+
+test('month pages read only the selected task details and match unpaged results across moves and statuses', t => {
+  checkTaskPages(t, { month: '2026-11' });
+});
+
+test('month flags only effective series, independently of the status filter', t => {
+  const { tasks } = fixture(t);
+  const series = tasks.create({ date: '2026-12-01', title: 'Единственный повтор', recurrence: { frequency: 'custom' } });
+  tasks.moveOccurrence(series.id, series.date, '2026-11-16');
+  const empty = { items: [], total: 0, page: 1, pageCount: 1 };
+  assert.deepEqual(tasks.list({ month: '2026-12', page: 2 }), { ...empty, hasSeries: false });
+  assert.deepEqual(tasks.list({ month: '2026-11', status: 'completed', page: 2 }), { ...empty, hasSeries: true });
+  for (const month of ['0000-01', '2026-00', '2026-13', '2026-1', null]) {
+    assert.throws(() => tasks.list({ month, page: 1 }), { code: 'VALIDATION' });
+  }
+});
+
+test('month counts effective task dates by status without reading descriptions, while day returns the full tasks', t => {
+  const { connection, tasks } = fixture(t);
+  const calendar = new CalendarService(new InstructionRepository({ connection }), tasks);
+  const date = '2028-02-29';
+  const open = tasks.create({ date, title: 'Разовая', description: 'Текст' });
+  const done = tasks.create({ date, title: 'Готово', completed: true });
+  const monthly = tasks.create({ date: '2028-01-31', title: 'Повтор', recurrence: { frequency: 'monthly' } });
+  tasks.moveOccurrence(monthly.id, date, '2028-03-01');
+  const future = tasks.create({ date: '2028-03-02', title: 'Перенос', recurrence: { frequency: 'weekly' }, completed: true });
+  tasks.moveOccurrence(future.id, future.date, date);
+  const moved = tasks.get(future.id, date);
+  const prepare = connection.prepare.bind(connection);
+  const guard = t.mock.method(connection, 'prepare', sql => {
+    assert.doesNotMatch(sql, /\bdescription\b/i);
+    return prepare(sql);
+  });
+  const { days } = calendar.month({ month: '2028-02' });
+  guard.mock.restore();
+  assert.equal(days.length, 29);
+  assert.ok(days.slice(0, -1).every(day => day.tasks === 0 && day.completedTasks === 0));
+  assert.deepEqual([days.at(-1).tasks, days.at(-1).completedTasks], [1, 2]);
+  assert.deepEqual(calendar.day({ date }).tasks, [open, done, moved]);
 });
 
 test('a task month returns all effective occurrences and reflects moves across months', (t) => {
@@ -180,7 +237,8 @@ test('task agenda and month queries require a valid and unambiguous date selecti
   const { tasks } = fixture(t);
   for (const request of [
     { agendaDate: null }, { agendaDate: '2028-02-30' }, { month: '2028-2' }, { month: ['2028-02'] }, { month: '0000-01' },
-    { agendaDate: '2028-02-29', month: '2028-02' }, { month: '2028-02', from: '2028-02-01' }, { agendaDate: '2028-02-29', to: '' },
+    { agendaDate: '2028-02-29', month: '2028-02' }, { agendaDate: '2028-02-29', month: '2028-02', page: 1 },
+    { month: '2028-02', from: '2028-02-01' }, { agendaDate: '2028-02-29', to: '' },
   ]) assert.throws(() => tasks.list(request), { code: 'VALIDATION' });
 });
 

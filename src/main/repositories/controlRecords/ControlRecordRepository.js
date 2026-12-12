@@ -1,10 +1,10 @@
 import { validateId, validateRecord } from '../../../shared/validation.js';
-import { normalizeSearch } from '../../../shared/registry.js';
+import { normalizeSearch, REGISTRY_REPORT_TYPE } from '../../../shared/registry.js';
 import { AppError } from '../../errors/AppError.js';
 import { calendarRecords, deadlineCounts, scheduledForCalendar, schedulesForCounts } from './calendarQueries.js';
 import { notificationCandidates, overdueCandidates } from './candidateQueries.js';
 import { controlListQuery } from './listQuery.js';
-import { CONTROL_COLUMNS_SQL, controlRecord, withControlSchedule } from './row.js';
+import { CONTROL_COLUMNS_SQL, SHORT_CONTROL_COLUMNS_SQL, controlRecord, withControlSchedule } from './row.js';
 
 const CONTROL_OPTION_COLUMNS = Object.freeze({
   documentType: ['document_type', 'document_type_search'],
@@ -17,7 +17,8 @@ export class ControlRecordRepository {
   constructor(database, config) {
     this.database = database;
     const columns = [CONTROL_COLUMNS_SQL, config.extraColumns].filter(Boolean).join(', ');
-    this.config = { toRecord: controlRecord, ...config, columns };
+    const shortColumns = [SHORT_CONTROL_COLUMNS_SQL, config.extraColumns].filter(Boolean).join(', ');
+    this.config = { toRecord: controlRecord, ...config, columns, shortColumns };
   }
 
   list(request) {
@@ -25,7 +26,8 @@ export class ControlRecordRepository {
   }
 
   all(request) {
-    return controlListQuery(this.database, this.config.normalizeList(request), this.config).all();
+    const short = request?.reportType === REGISTRY_REPORT_TYPE.SHORT;
+    return controlListQuery(this.database, this.config.normalizeList(request), this.config, { short }).all();
   }
 
   overdueCandidates(today) {

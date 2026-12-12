@@ -73,6 +73,7 @@ export function createControlList({ app, service, now, closed, ready, columns, m
   }
 
   function load() {
+    if (app.workspaceLocked) return Promise.resolve(false);
     if (!ready.value) {
       invalidateList();
       resetList();

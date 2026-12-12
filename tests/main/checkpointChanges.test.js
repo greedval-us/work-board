@@ -8,6 +8,8 @@ import { migrate } from '../../src/main/database/migrations.js';
 import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
 import { TaskRepository } from '../../src/main/repositories/TaskRepository.js';
 import { CalendarService } from '../../src/main/services/CalendarService.js';
+import { projectOverdueControls } from '../../src/main/domain/overdueControls.js';
+import { moveControlCheckpoint } from '../../src/shared/controlSchedule.js';
 import { buildDeadlineNotifications } from '../../src/shared/deadlineNotifications.js';
 
 function fixture(t) {
@@ -57,6 +59,30 @@ test('a saved checkpoint move survives reopening and changes calendar and regist
   assert.deepEqual(calendar.month({ month: '2026-11' }).days.filter(day => day.checkpoints).map(day => [day.date, day.checkpoints]), [
     ['2026-11-02', 1], ['2026-11-06', 1], ['2026-11-13', 1],
   ]);
+});
+
+test('shortening a deadline keeps a manual checkpoint moved inside it visible across the workspace', t => {
+  const { instructions, item, calendar, reopen } = fixture(t);
+  const from = '2026-11-10';
+  const to = '2026-10-25';
+  const today = '2026-10-26';
+  const schedule = moveControlCheckpoint({ frequency: 'custom', customDates: [from] }, from, to, item);
+  instructions.update(item.id, { controlSchedule: schedule });
+  instructions.update(item.id, { deadline: '2026-10-31' });
+  reopen();
+
+  assert.equal(instructions.list().items[0].nextCheckpoint, to);
+  assert.equal(instructions.list({ filters: { checkpoint: 'today' }, today: to }).total, 1);
+  assert.equal(instructions.list({ filters: { checkpoint: 'overdue' }, today }).total, 1);
+  assert.deepEqual(calendar.day({ date: from }).checkpoints, []);
+  assert.deepEqual(calendar.day({ date: to }).checkpoints.map(row => [row.originalDate, row.scheduled]), [[from, true]]);
+  assert.equal(calendar.month({ month: '2026-10' }).days[24].checkpoints, 1);
+  const overdue = projectOverdueControls(instructions.overdueCandidates(today), today);
+  assert.deepEqual(overdue.map(row => row.dueDate), [to]);
+  const reminders = buildDeadlineNotifications({
+    instructions: [], tasks: [], scheduledInstructions: instructions.scheduledForCalendar(), today,
+  });
+  assert.deepEqual(reminders.map(row => [row.date, row.id]), [[to, `checkpoint:${item.id}:${item.createdAt}:${from}`]]);
 });
 
 test('a backdated mark on a moved checkpoint persists separately from calendar placement and clears registry work', t => {

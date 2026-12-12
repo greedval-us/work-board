@@ -5,6 +5,7 @@ import ActionIcon from '../../../ui/ActionIcon.vue';
 import { calendarDate, dayLabel } from '../../../ui/calendarDates.js';
 import { presentCalendarCheckpoints, presentCalendarRecords, presentControlRecord } from '../calendarRecords.js';
 import { planningLocation } from '../../planning/planningLocation.js';
+import { registryLocation } from '../../registry/registryLocation.js';
 import CalendarControlLink from './CalendarControlLink.vue';
 
 const props = defineProps({
@@ -57,7 +58,7 @@ function toggleTask(event, item) {
         <p v-if="!instructionRows.length" class="calendar-empty-list">Указаний к этому сроку нет.</p>
         <ul v-else class="calendar-record-list">
           <li v-for="item in instructionRows" :key="item.id">
-            <CalendarControlLink :item="item" :to="{ path: '/', query: { instruction: item.id } }" />
+            <CalendarControlLink :item="item" :to="registryLocation(false, { instruction: item.id })" />
           </li>
         </ul>
         </div>
@@ -75,7 +76,7 @@ function toggleTask(event, item) {
           <p v-if="!checkpointList.rows.length" class="calendar-empty-list">Промежуточных сроков на этот день нет.</p>
           <ul v-else class="calendar-record-list">
             <li v-for="item in checkpointList.rows" :key="item.instructionId">
-              <CalendarControlLink :item="item" checkpoint :to="{ name: 'Registry', query: { instruction: item.instructionId, checkpoint: item.date } }" />
+              <CalendarControlLink :item="item" checkpoint :to="registryLocation(false, { instruction: item.instructionId, checkpoint: item.date })" />
             </li>
           </ul>
         </div>
