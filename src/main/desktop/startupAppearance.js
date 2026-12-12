@@ -79,14 +79,13 @@ export async function readWindowAppearance(userData) {
       && existsSync(filePath) && !existsSync(`${filePath}-wal`) && !existsSync(`${filePath}-journal`)) {
       const { openImmutableDatabase } = await import('../database/sqlite.js');
       const connection = openImmutableDatabase(filePath);
-      if (connection) {
-        try {
-          if (connection.prepare('PRAGMA application_id').get().application_id === DATABASE_CONFIG.APPLICATION_ID
-            && connection.prepare("SELECT type FROM main.sqlite_schema WHERE name='app_settings'").get()?.type === 'table') {
-            return readDatabaseAppearance(connection);
-          }
-        } finally { connection.close(); }
-      }
+      if (!connection) return startupAppearance();
+      try {
+        if (connection.prepare('PRAGMA application_id').get().application_id === DATABASE_CONFIG.APPLICATION_ID
+          && connection.prepare("SELECT type FROM main.sqlite_schema WHERE name='app_settings'").get()?.type === 'table') {
+          return readDatabaseAppearance(connection);
+        }
+      } finally { connection.close(); }
     }
   } catch { /* Normal service initialization handles recovery and refreshes the appearance. */ }
   return startupAppearance();

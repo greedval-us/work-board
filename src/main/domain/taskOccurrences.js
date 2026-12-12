@@ -1,7 +1,7 @@
 import { DATE_LIMITS } from '../../shared/constants/dates.js';
 import { addCalendarDays, validateDate } from '../../shared/dates.js';
 import { ValidationError } from '../../shared/errors.js';
-import { isTaskOccurrence, taskOccurrenceDates } from '../../shared/taskRecurrence.js';
+import { isTaskOccurrence, taskOccurrenceDates, taskOccurrenceLookup } from '../../shared/taskRecurrence.js';
 import { validateRecord } from '../../shared/validation.js';
 
 // One window includes 366 calendar dates, enough for the longest repeat interval.
@@ -48,16 +48,17 @@ export function originalDateForMove(task, moves, from, to) {
 }
 
 export function planOccurrenceUpdate(existing, updated, moves, occurrence) {
-  const keptMoves = moves.filter(move => updated.recurrence && isTaskOccurrence(updated, move.originalDate));
+  const scheduled = taskOccurrenceLookup(updated);
+  const keptMoves = moves.filter(move => scheduled(move.originalDate));
   const keptOriginals = new Set(keptMoves.map(move => move.originalDate));
-  if (keptMoves.some(move => !keptOriginals.has(move.date) && isTaskOccurrence(updated, move.date))) {
+  if (keptMoves.some(move => !keptOriginals.has(move.date) && scheduled(move.date))) {
     throw new ValidationError('Новый график добавляет повторение на дату переноса этой задачи. Сначала выберите другую дату переноса.');
   }
   const removedMoves = moves.filter(move => !keptOriginals.has(move.originalDate));
   let completion;
   if (occurrence !== undefined) {
     completion = occurrenceCompletion(updated, keptMoves, validateOccurrenceCompletion(occurrence), removedMoves);
-  } else if (updated.recurrence && !existing.recurrence && isTaskOccurrence(updated, existing.date)) {
+  } else if (!existing.recurrence && scheduled(existing.date)) {
     completion = { date: existing.date, completed: updated.completed };
   }
   return { removedMoves, completion };

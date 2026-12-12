@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPinia, disposePinia, setActivePinia } from 'pinia';
-import { effectScope, nextTick, reactive } from 'vue';
+import { effectScope, nextTick, reactive, ref } from 'vue';
+import { setImmediate as flush } from 'node:timers/promises';
 import { createRegistryStore } from '../../src/renderer/features/registry/state/registryStore.js';
 import { useRegistry } from '../../src/renderer/features/registry/useRegistry.js';
+import { emptyFilters } from '../../src/shared/registry.js';
+import { useControlYear } from '../../src/renderer/features/control/year/useControlYear.js';
 
 const record = (id, executor = 'Иванов') => ({ id, controlDate: '2026-10-23', incomingNumber: '001', instructionNumber: '0007', title: `Указание ${id}`, summary: '', deadline: '2026-10-26', executor, status: 'pending', executionMark: '', createdAt: '', updatedAt: '' });
 
@@ -53,6 +56,66 @@ test('registry query and results survive route scope disposal without a duplicat
   assert.deepEqual(second.sort.value, { field: 'deadline', direction: 'asc' });
   assert.equal(second.items.value[0].id, 1);
   assert.equal(calls.length, inactiveReads + 1);
+});
+
+test('a database switch clears both applied and draft filters before the first new list or export', async t => {
+  const exports = [];
+  const { app, store, calls } = fixture(t, { export: async request => { exports.push(request); return { count: 0 }; } });
+  store.draftFilters.executor = 'Петров';
+  store.draftFilters.documentType = 'Приказ';
+  await store.applyFilters();
+  await store.setPageSize(50);
+  await store.setPage(2);
+  Object.assign(store.draftFilters, { executor: 'Иванов', deadlineFrom: '2026-12-02', deadlineTo: '2026-12-01' });
+  assert.equal(store.applyFilters(), false);
+  assert.ok(store.filterError);
+  app.database = { ready: true, generation: 2 };
+  assert.deepEqual(store.draftFilters, emptyFilters());
+  assert.deepEqual(store.appliedFilters, emptyFilters());
+  assert.equal(store.filterError, '');
+  assert.equal(store.filtersChanged, false);
+  assert.equal(store.page, 1);
+  assert.equal(store.pageSize, 50);
+  assert.equal(await store.exportRecords(), true);
+  assert.equal(calls.at(-1).generation, 2);
+  assert.deepEqual(calls.at(-1).filters, emptyFilters());
+  assert.deepEqual(exports[0].filters, emptyFilters());
+});
+
+test('the annual view defers list refreshes until returning to the table or exporting', async t => {
+  const years = [], exports = [];
+  const { app, store, calls, service } = fixture(t, {
+    year: async request => { years.push(request); return { events: [] }; },
+    export: async request => { exports.push(request); return { count: 1 }; },
+  });
+  const scope = effectScope();
+  t.after(() => scope.stop());
+  const calendar = scope.run(() => useControlYear({ app, closed: ref(false), section: 'instructions', service }));
+  store.draftFilters.executor = 'Петров';
+  await store.applyFilters();
+  calendar.show(true);
+  app.touchData();
+  const state = scope.run(() => useRegistry(app, service, { yearCalendar: calendar }));
+  await flush();
+  assert.equal(calls.length, 1, 'mounting the calendar does not read the list');
+  app.touchData();
+  await flush();
+  assert.equal(years.length, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(await state.exportRecords('short'), true);
+  assert.equal(calls.length, 2);
+  assert.equal(exports[0].filters.executor, 'Петров');
+  calendar.show(false);
+  await flush();
+  assert.equal(calls.length, 2, 'the exported list is still fresh');
+  calendar.show(true);
+  app.touchData();
+  await flush();
+  assert.equal(calls.length, 2, 'a previously visible list also releases its subscription');
+  calendar.show(false);
+  await flush();
+  assert.equal(calls.length, 3);
+  assert.equal(calls.at(-1).filters.executor, 'Петров');
 });
 
 test('control stores refresh while in use and defer invalidated reads after their last release', async t => {

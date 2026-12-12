@@ -1,6 +1,6 @@
 import { localDate, validateDate } from '../../shared/dates.js';
 import { buildDeadlineNotifications, deadlineNotificationHorizon } from '../../shared/deadlineNotifications.js';
-import { parseNotificationOccurrence } from '../../shared/notificationReference.js';
+import { notificationKey, parseNotificationOccurrence } from '../../shared/notificationReference.js';
 import { validateRecord } from '../../shared/validation.js';
 import { ValidationError } from '../../shared/errors.js';
 
@@ -26,10 +26,17 @@ export class NotificationService {
     Object.assign(this, { instructions, tasks, plans, isPlanningEnabled, repository, today, getDeliveryStatus });
   }
 
-  list() { return this.#snapshot(this.#candidates(), this.repository.get()); }
+  list() {
+    const { candidates, receipts } = this.#current();
+    return this.#snapshot(candidates, receipts);
+  }
 
-  #candidates() {
+  #current() {
     const today = validateDate(this.today());
+    return this.repository.list(today, () => this.#candidates(today));
+  }
+
+  #candidates(today) {
     const planningEnabled = this.isPlanningEnabled();
     const horizon = deadlineNotificationHorizon(today);
     const instructions = this.instructions.notificationCandidates(horizon);
@@ -44,21 +51,20 @@ export class NotificationService {
 
   #snapshot({ today, items }, receipts) {
     return { today, ...(this.getDeliveryStatus ? { delivery: this.getDeliveryStatus() } : {}), items: items.map(item => {
-      const receipt = receipts.get(item.id);
-      const current = receipt?.occurrence === item.occurrence;
-      return { ...item, unread: !(current && receipt.read), popupPending: !(current && receipt.popup) };
+      const receipt = receipts.get(notificationKey(item));
+      return { ...item, unread: !receipt?.read, popupPending: !receipt?.popup };
     }) };
   }
 
   acknowledge(value) {
     const request = validateAcknowledgement(value);
-    const { candidates, receipts } = this.repository.acknowledge(() => this.#candidates(), request);
+    const { candidates, receipts } = this.repository.acknowledge(() => this.#current(), request);
     if (this.today() !== candidates.today) return this.list();
     return this.#snapshot(candidates, receipts);
   }
 
   recordShown(items) {
-    const result = this.repository.acknowledge(() => this.#candidates(), { items, popup: true }, { onlyPendingPopups: true });
+    const result = this.repository.acknowledge(() => this.#current(), { items, popup: true }, { onlyPendingPopups: true });
     return result.matched;
   }
 }

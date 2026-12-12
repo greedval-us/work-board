@@ -46,16 +46,7 @@ export function createDialogMotion(getElement, options = {}) {
     }
 
     if (media?.matches || typeof element.animate !== 'function') return Promise.resolve(finish());
-    const style = readStyle(element);
-    const entering = nextPhase === 'entering';
-    const frames = entering
-      ? [from ?? { opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.975)' }, { opacity: 1, transform: 'none' }]
-      : [from ?? { opacity: style.opacity, transform: style.transform }, { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.985)' }];
-    const effect = element.animate(frames, {
-      duration: duration(style, entering ? '--motion-surface-enter' : '--motion-surface-exit', entering ? ENTER_DURATION : EXIT_DURATION),
-      easing: style.getPropertyValue?.(entering ? '--motion-ease-out' : '--motion-ease-in')?.trim() || (entering ? ENTER_EASING : EXIT_EASING),
-      fill: 'both',
-    });
+    const effect = animate(element, from, nextPhase === 'entering');
     animation = effect;
     pending = (async () => {
       try { await effect.finished; }
@@ -66,6 +57,18 @@ export function createDialogMotion(getElement, options = {}) {
       return completed;
     })();
     return pending;
+  }
+
+  function animate(element, from, entering) {
+    const style = readStyle(element);
+    const frames = entering
+      ? [from ?? { opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.975)' }, { opacity: 1, transform: 'none' }]
+      : [from ?? { opacity: style.opacity, transform: style.transform }, { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.985)' }];
+    return element.animate(frames, {
+      duration: duration(style, entering ? '--motion-surface-enter' : '--motion-surface-exit', entering ? ENTER_DURATION : EXIT_DURATION),
+      easing: style.getPropertyValue?.(entering ? '--motion-ease-out' : '--motion-ease-in')?.trim() || (entering ? ENTER_EASING : EXIT_EASING),
+      fill: 'both',
+    });
   }
 
   const preferenceChanged = () => { if (media.matches) animation?.finish(); };

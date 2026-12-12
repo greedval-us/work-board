@@ -25,7 +25,7 @@ const workspace = useTemplateRef('workspace');
 
 function useWorkspace() {
   const store = closed.value ? useClosedPlanningStore() : usePlanningStore();
-  const state = useControlWorkspace(app, store, { closed: closed.value });
+  const state = useControlWorkspace(app, store, { closed: closed.value, yearCalendar });
   const { guardRouteUpdate } = useControlRoute({ app, route, closed: closed.value, routeName: 'PlanningControl', idField: 'plan',
     selected: state.selected, selectedCheckpoint: state.selectedCheckpoint, openRecord: state.openRecord,
     requestClose: () => workspace.value?.requestClose() ?? true });
@@ -42,7 +42,6 @@ const labels = {
   unavailable: 'Планы недоступны', noResults: 'Планы не найдены',
   empty: 'Планов пока нет', emptyHelp: 'Добавьте первый план и заполните его пункты.',
   emptyClosed: 'Закрытых планов пока нет', closedHelp: 'Здесь появятся строки планов после закрытия контроля.',
-  exportHelp: 'Полный и краткий отчёты учитывают применённые фильтры.',
   confirmClose: record => `Перенести строку плана с подписным номером ${record.instructionNumber} в закрытые планы?`,
 };
 </script>

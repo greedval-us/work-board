@@ -2,12 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { isNavigationFailure, useRouter } from 'vue-router';
-import { ArrowUpRight, CheckCheck, RefreshCw, X } from 'lucide-vue-next';
+import { CheckCheck, RefreshCw, X } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
-import { formatDate } from '../../../shared/dates.js';
-import { isPlanNotification, notificationKey, notificationTitle } from '../../../shared/notificationReference.js';
-import { planningLocation } from '../planning/planningLocation.js';
-import { groupNotifications, NOTIFICATION_GROUP_SIZE, UPCOMING_DEADLINES } from './notificationGroups.js';
+import { isPlanNotification } from '../../../shared/notificationReference.js';
+import NotificationList from './NotificationList.vue';
+import NotificationPopup from './NotificationPopup.vue';
+import { notificationLocation } from './notificationLocation.js';
 import { useAppStore } from '../../app/appStore.js';
 import { useNotifications } from './useNotifications.js';
 import { errorMessage } from '../../infrastructure/errorMessage.js';
@@ -21,26 +21,18 @@ const bell = useTemplateRef('bell');
 const panel = useTemplateRef('panel');
 const panelId = useId();
 const headingId = useId();
-const popupHeadingId = useId();
 const open = shallowRef(false);
 const navigating = shallowRef(false);
 const actionError = shallowRef('');
 let pendingSystemOpen = false;
 const visibleCounts = shallowRef({});
-const popupTitleLimit = 2;
+const BADGE_LIMIT = 99;
 const disabled = computed(() => !app.database?.ready || app.databaseSwitching || app.workspaceLocked);
 const busy = computed(() => disabled.value || saving.value || navigating.value);
-const badge = computed(() => unreadCount.value > 99 ? '99+' : String(unreadCount.value));
+const badge = computed(() => unreadCount.value > BADGE_LIMIT ? `${BADGE_LIMIT}+` : String(unreadCount.value));
 const bellLabel = computed(() => `${unreadCount.value ? `Уведомления: непрочитанных ${unreadCount.value}` : 'Уведомления'}${error.value || actionError.value ? '. Не удалось обновить уведомления' : ''}`);
-const groups = computed(() => groupNotifications(items.value, today.value).map(group => ({
-  ...group, visible: group.items.slice(0, visibleCounts.value[group.key] ?? NOTIFICATION_GROUP_SIZE),
-})));
 const popupItems = computed(() => popup.value?.items ?? []);
 const popupVisible = computed(() => !disabled.value && !open.value && popupItems.value.length > 0);
-const popupSummary = computed(() => groupNotifications(popupItems.value, today.value)
-  .map(group => `${group.title}: ${group.items.length}`).join(' · '));
-const kinds = { instruction: 'Указание', task: 'Задача', checkpoint: 'Промежуточный контроль',
-  plan: 'План', planCheckpoint: 'Промежуточный контроль плана' };
 let navigationSequence = 0;
 
 async function acknowledgePopup() {
@@ -94,12 +86,7 @@ async function openItem(item) {
   if (busy.value || (isPlanNotification(item.kind) && !app.planningEnabled)) return;
   const generation = app.database?.generation;
   const notification = `${Date.now()}-${++navigationSequence}`;
-  const query = { notification };
-  if (item.kind === 'checkpoint' || item.kind === 'planCheckpoint') query.checkpoint = item.date;
-  let target;
-  if (isPlanNotification(item.kind)) target = planningLocation(false, { plan: item.recordId, ...query });
-  else if (item.kind === 'task') target = { name: 'Calendar', query: { task: item.recordId, date: item.date, ...query } };
-  else target = { name: 'Registry', query: { instruction: item.recordId, ...query } };
+  const target = notificationLocation(item, notification);
   navigating.value = true;
   actionError.value = '';
   try {
@@ -120,10 +107,6 @@ async function markAllRead() {
   catch (cause) {
     if (generation === app.database?.generation) actionError.value = errorMessage(cause, 'Не удалось отметить уведомления прочитанными.');
   }
-}
-
-function showMore(group) {
-  visibleCounts.value = { ...visibleCounts.value, [group.key]: group.visible.length + NOTIFICATION_GROUP_SIZE };
 }
 
 watch([() => app.database?.generation, disabled], () => {
@@ -172,37 +155,11 @@ onBeforeUnmount(() => {
         <p>{{ error || actionError }}</p>
         <button v-if="error" type="button" class="notification-text-button" :disabled="loading || busy" @click="store.refresh()"><RefreshCw :size="14" aria-hidden="true" />Повторить</button>
       </div>
-      <div class="notification-panel-content">
-        <p v-if="loading && !items.length" class="notification-empty" role="status">Загружаем уведомления…</p>
-        <div v-else-if="!items.length && !error" class="notification-empty">
-          <ActionIcon name="notify" :size="25" /><h3>Ближайших напоминаний нет</h3><p>Здесь появятся незавершённые записи со сроком {{ UPCOMING_DEADLINES.toLowerCase() }}, сегодня или ранее.</p>
-        </div>
-        <template v-else-if="items.length">
-          <section v-for="group in groups" :key="group.key" class="notification-group" :aria-labelledby="`${panelId}-${group.key}`">
-            <h3 :id="`${panelId}-${group.key}`">{{ group.title }}<span>{{ group.items.length }}</span></h3>
-            <ul class="notification-list">
-              <li v-for="item in group.visible" :key="notificationKey(item)" :class="{ 'notification-unread': item.unread }">
-                <button type="button" class="notification-record" data-notification-action="open-item" :disabled="busy" @click="openItem(item)">
-                  <span class="notification-record-heading"><span>{{ kinds[item.kind] }}<template v-if="item.instructionNumber"> · № {{ item.instructionNumber }}</template></span><ArrowUpRight :size="14" aria-hidden="true" /></span>
-                  <strong>{{ notificationTitle(item) }}</strong>
-                  <span class="notification-record-meta"><span class="notification-urgency" :class="`notification-${group.key}`">{{ group.title }}</span><time :datetime="item.date">{{ formatDate(item.date) }}</time><span v-if="item.unread" class="notification-unread-label">Не прочитано</span></span>
-                </button>
-              </li>
-            </ul>
-            <button v-if="group.visible.length < group.items.length" type="button" class="notification-show-more" data-notification-action="show-more" @click="showMore(group)">Показать ещё · {{ group.visible.length }} из {{ group.items.length }}</button>
-          </section>
-        </template>
-      </div>
+      <NotificationList v-model:visible-counts="visibleCounts" :panel-id="panelId" :items="items" :today="today"
+        :loading="loading" :error="error" :busy="busy" :open-item="openItem" />
     </section>
 
-    <section v-if="popupVisible" class="notification-popup" :aria-labelledby="popupHeadingId">
-      <header><span class="notification-popup-icon"><ActionIcon name="notify" :size="19" /></span><h2 :id="popupHeadingId">Напоминания о сроках</h2><button type="button" class="icon-button" aria-label="Закрыть напоминание" @click="acknowledgePopup"><X :size="16" aria-hidden="true" /></button></header>
-      <p class="notification-popup-summary" role="status">{{ popupSummary }}</p>
-      <ul class="notification-popup-titles"><li v-for="item in popupItems.slice(0, popupTitleLimit)" :key="notificationKey(item)">{{ notificationTitle(item) }}</li></ul>
-      <footer class="notification-popup-footer">
-        <p v-if="popupItems.length > popupTitleLimit" class="notification-popup-more">И ещё {{ popupItems.length - popupTitleLimit }}</p>
-        <button type="button" class="notification-open-list" data-notification-action="show-list" @click="showPanel">Открыть уведомления <ArrowUpRight :size="14" aria-hidden="true" /></button>
-      </footer>
-    </section>
+    <NotificationPopup v-if="popupVisible" :items="popupItems" :today="today"
+      @dismiss="acknowledgePopup" @show-list="showPanel" />
   </div>
 </template>

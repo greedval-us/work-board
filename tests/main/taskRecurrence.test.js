@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { migrate } from '../../src/main/database/migrations.js';
+import { migrate, migrations } from '../../src/main/database/migrations.js';
 import { TaskRepository } from '../../src/main/repositories/TaskRepository.js';
+import { planOccurrenceUpdate } from '../../src/main/domain/taskOccurrences.js';
 
 function openConnection(t) {
   const connection = new DatabaseSync(':memory:');
@@ -152,6 +153,44 @@ test('converting a completed one-time task preserves its completed date only', (
   assert.equal(tasks.get(original.id, date).completed, false);
 });
 
+test('upgrading schema 13 archives only dormant completions and keeps active ones', t => {
+  const connection = new DatabaseSync(':memory:');
+  t.after(() => connection.close());
+  for (const migration of migrations.filter(({ version }) => version <= 13)) connection.exec(migration.sql);
+  connection.exec(`PRAGMA user_version = 13;
+    INSERT INTO calendar_tasks (id, title, date, recurrence, created_at, updated_at)
+    VALUES (1, 'Once', '2026-01-01', '', '2026-01-01', '2026-01-01'),
+           (2, 'Weekly', '2026-01-01', '{"frequency":"weekly"}', '2026-01-01', '2026-01-01');
+    INSERT INTO calendar_task_completions (task_id, date) VALUES (1, '2026-01-08'), (2, '2026-01-08');`);
+  migrate(connection);
+  migrate(connection);
+  const rows = connection.prepare('SELECT task_id, archived FROM calendar_task_completions ORDER BY task_id').all();
+  assert.deepEqual(rows.map(row => [row.task_id, row.archived]), [[1, 1], [2, 0]]);
+  const tasks = new TaskRepository({ connection });
+  tasks.update(1, { recurrence: { frequency: 'weekly' } });
+  assert.equal(tasks.get(1, '2026-01-08').completed, false);
+  assert.equal(tasks.get(2, '2026-01-08').completed, true);
+});
+
+test('disabling a series archives later completions without marking a new series complete', t => {
+  const { connection, tasks } = fixture(t);
+  const recurrence = { frequency: 'weekly' };
+  const { id } = tasks.create({ date: '2026-01-01', title: 'Отчёт', recurrence });
+  const date = '2026-01-08';
+  tasks.updateOccurrence(id, date, true);
+  tasks.update(id, { recurrence: { frequency: '' }, completed: false });
+  tasks.update(id, { recurrence });
+  assert.equal(tasks.get(id, date).completed, false);
+  assert.equal(tasks.occurrences({ from: date, to: date })[0].completed, false);
+  assert.equal(tasks.list({ agendaDate: date })[0].completed, false);
+  assert.equal(tasks.overdueBefore('2026-01-09')[0].completed, false);
+  assert.equal(connection.prepare('SELECT archived FROM calendar_task_completions WHERE task_id = ? AND date = ?').get(id, date).archived, 1);
+  tasks.moveOccurrence(id, date, '2026-01-09');
+  assert.equal(tasks.occurrences({ from: '2026-01-09', to: '2026-01-09' })[0].completed, false);
+  tasks.updateOccurrence(id, '2026-01-09', true);
+  assert.equal(tasks.get(id, '2026-01-09').completed, true);
+});
+
 test('moving an occurrence keeps its completion and leaves the rest of the series scheduled', (t) => {
   const { connection, tasks } = fixture(t);
   const anchor = '2026-11-16';
@@ -210,6 +249,17 @@ test('moved dates may precede the series or replace another date only after it i
     .map(({ id, date }) => [id, date]), [[series.id, movedDate]]);
   assert.deepEqual(tasks.occurrences({ from: anchor, to: originalDate })
     .map(({ id, date }) => [id, date]), [[series.id, anchor], [oneTime.id, originalDate]]);
+});
+
+test('checking many moves indexes manual dates once per edit', () => {
+  let scans = 0;
+  const dates = ['2026-01-02', '2026-01-03', '2026-01-04'];
+  const recurrence = { frequency: 'custom', get customDates() { scans++; return dates; } };
+  const task = { date: '2026-01-01', recurrence };
+  const moves = dates.map(originalDate => ({ originalDate, date: originalDate.replace('-01-', '-02-') }));
+  const result = planOccurrenceUpdate(task, { ...task, title: 'Edited' }, moves);
+  assert.deepEqual(result.removedMoves, []);
+  assert.ok(scans <= 1, `Manual schedule read ${scans} times`);
 });
 
 test('editing the schedule preserves valid moves, removes obsolete ones and rejects new collisions', (t) => {

@@ -39,7 +39,7 @@ test('initializes a nested SQLite file with registry schema and settings', (t) =
   assert.equal(status.schemaVersion, currentSchemaVersion);
   assert.match(status.sqliteVersion, /^3\./);
   assert.deepEqual(database.connection.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map(row => row.name),
-    ['app_settings', 'attachments', 'calendar_task_completions', 'calendar_task_moves', 'calendar_tasks', 'instructions', 'plans']);
+    ['app_settings', 'attachments', 'calendar_task_completions', 'calendar_task_moves', 'calendar_tasks', 'instructions', 'notification_receipts', 'plans']);
   assert.equal(database.connection.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
   assert.equal(database.connection.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
 });

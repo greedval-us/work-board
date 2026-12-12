@@ -1,6 +1,6 @@
 import { runTransaction } from './transaction.js';
 import { DATABASE_CONFIG } from './databaseConfig.js';
-import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL } from './instructionDeadline.js';
+import { migrateNotificationReceipts } from './migrateNotificationReceipts.js';
 
 // Published DDL also identifies historical files. Always append a new version.
 export const migrations = [
@@ -68,7 +68,7 @@ export const migrations = [
   {
     version: 5,
     sql: `ALTER TABLE instructions ADD COLUMN extended_until TEXT NOT NULL DEFAULT '';
-    CREATE INDEX instructions_effective_deadline_status_idx ON instructions (${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, status);`,
+    CREATE INDEX instructions_effective_deadline_status_idx ON instructions (COALESCE(NULLIF(extended_until, ''), deadline), status);`,
   },
   {
     version: 6,
@@ -134,12 +134,29 @@ export const migrations = [
       closed_at TEXT
     ) STRICT;
     CREATE INDEX plans_signature_idx ON plans (instruction_number_search);
-    CREATE INDEX plans_effective_deadline_idx ON plans (${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, status);
+    CREATE INDEX plans_effective_deadline_idx ON plans (COALESCE(NULLIF(extended_until, ''), deadline), status);
     CREATE INDEX plans_document_type_idx ON plans (document_type_search);`,
   },
   {
     version: 12,
     sql: "ALTER TABLE plans ADD COLUMN activity TEXT NOT NULL DEFAULT '';",
+  },
+  {
+    version: 13,
+    sql: `CREATE TABLE notification_receipts (
+      id TEXT NOT NULL,
+      occurrence TEXT NOT NULL,
+      read INTEGER NOT NULL CHECK (read IN (0, 1)),
+      popup INTEGER NOT NULL CHECK (popup IN (0, 1)),
+      PRIMARY KEY (id, occurrence)
+    ) STRICT, WITHOUT ROWID;`,
+    migrateData: migrateNotificationReceipts,
+  },
+  {
+    version: 14,
+    sql: `ALTER TABLE calendar_task_completions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1));
+    UPDATE calendar_task_completions SET archived = 1
+      WHERE task_id IN (SELECT id FROM calendar_tasks WHERE recurrence = '');`,
   },
 ];
 
@@ -151,6 +168,7 @@ export function applyMigrations(database) {
   for (const migration of migrations) {
     if (migration.version <= current) continue;
     database.exec(migration.sql);
+    migration.migrateData?.(database);
   }
   if (current !== latest) database.exec(`PRAGMA user_version = ${latest}`);
   if (database.prepare('PRAGMA application_id').get().application_id === 0) {

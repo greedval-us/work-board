@@ -18,7 +18,8 @@ export function notificationReference({ id, occurrence }) {
 }
 
 export function notificationKey({ id, occurrence }) {
-  return JSON.stringify([id, occurrence]);
+  // Length-prefix the variable part since IDs and occurrences both contain colons.
+  return `${id.length}:${id}${occurrence}`;
 }
 
 export function isPlanNotification(kind) {

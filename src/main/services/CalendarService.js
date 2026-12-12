@@ -2,7 +2,7 @@ import { daysInMonth, instructionDeadline, validateDate, ValidationError } from 
 import { ISO_MONTH_PATTERN } from '../../shared/constants/dates.js';
 import { MAX_YEAR, MIN_YEAR } from '../../shared/dates.js';
 import { INSTRUCTION_STATUS } from '../../shared/constants/registry.js';
-import { listControlCheckpoints } from '../../shared/controlSchedule.js';
+import { iterateControlCheckpoints } from '../../shared/controlSchedule.js';
 
 const registryCounts = { open: 'controls', completed: 'completedControls', checks: 'checkpoints',
   marked: 'completedCheckpoints', inactive: 'inactiveCheckpoints' };
@@ -19,7 +19,7 @@ function* checkpoints(repository, from, to) {
     const identity = Object.hasOwn(record, 'planItem')
       ? { planId: id, planItem: record.planItem, activity: record.activity }
       : { instructionId: id };
-    for (const checkpoint of listControlCheckpoints(controlSchedule, { from, to, deadline: instructionDeadline(record) })) {
+    for (const checkpoint of iterateControlCheckpoints(controlSchedule, { from, to, deadline: instructionDeadline(record) })) {
       yield { ...checkpoint, ...identity, title, instructionNumber, executor,
         ...(record.status === INSTRUCTION_STATUS.COMPLETED && { recordCompleted: true }) };
     }
@@ -27,15 +27,16 @@ function* checkpoints(repository, from, to) {
 }
 
 function countControls(byDate, repository, from, to, counts) {
-  for (const item of deadlines(repository, from, to)) {
-    const key = item.status === INSTRUCTION_STATUS.COMPLETED ? counts.completed : counts.open;
-    byDate.get(instructionDeadline(item))[key] += 1;
+  for (const { date, status, total } of repository.deadlineCounts({ from, to })) {
+    const key = status === INSTRUCTION_STATUS.COMPLETED ? counts.completed : counts.open;
+    byDate.get(date)[key] += total;
   }
-  for (const item of checkpoints(repository, from, to)) {
-    const day = byDate.get(item.date);
-    const marked = Boolean(item.mark.trim());
-    day[marked ? counts.marked : counts.checks] += 1;
-    if (!marked && item.recordCompleted) day[counts.inactive] = (day[counts.inactive] ?? 0) + 1;
+  for (const { controlSchedule, deadline, status } of repository.schedulesForCounts({ from, to })) {
+    for (const { date, mark } of iterateControlCheckpoints(JSON.parse(controlSchedule), { from, to, deadline })) {
+      const day = byDate.get(date);
+      day[mark ? counts.marked : counts.checks] += 1;
+      if (!mark && status === INSTRUCTION_STATUS.COMPLETED) day[counts.inactive] = (day[counts.inactive] ?? 0) + 1;
+    }
   }
 }
 
@@ -68,7 +69,7 @@ export class CalendarService {
       if (!controlSchedule) continue;
       const schedule = JSON.parse(controlSchedule);
       const visible = closed ? { marks: schedule.marks } : schedule;
-      for (const checkpoint of listControlCheckpoints(visible, { from, to, deadline })) {
+      for (const checkpoint of iterateControlCheckpoints(visible, { from, to, deadline })) {
         events.push({ ...record, date: checkpoint.date, kind: 'checkpoint', completed: Boolean(checkpoint.mark),
           ...(status === INSTRUCTION_STATUS.COMPLETED ? { recordCompleted: true } : {}) });
       }

@@ -1,0 +1,73 @@
+@container (max-width: 1390px) {
+  .registry-table:not(.registry-table-wide) :is([data-column='incomingNumber'], [data-column='source'], [data-column='summary'], [data-column='executionMark'], [data-column='controlFrequency']) { display: none; }
+  .registry-table:not(.registry-table-wide) th[data-column='title'] { width: auto; }
+  .registry-table:not(.registry-table-wide) th[data-column='controlDate'] { --registry-column-width: 8%; }
+  .registry-table:not(.registry-table-wide) th:is([data-column='deadline'], [data-column='extendedUntil'], [data-column='instructionNumber'], [data-column='nextCheckpoint']) { --registry-column-width: 10%; }
+  .registry-table:not(.registry-table-wide) th[data-column='executor'] { --registry-column-width: 12%; }
+  .registry-table:not(.registry-table-wide) .registry-checkpoint-heading-full,
+  .registry-table:not(.registry-table-wide) .registry-frequency-heading-full,
+  .registry-table:not(.registry-table-wide) .registry-document-type-heading-full { display: none; }
+  .registry-table:not(.registry-table-wide) .registry-checkpoint-heading-short,
+  .registry-table:not(.registry-table-wide) .registry-frequency-heading-short,
+  .registry-table:not(.registry-table-wide) .registry-document-type-heading-short { display: inline; }
+  .registry-table:not(.registry-table-wide) [data-column='controlDate'] .registry-date-full { display: none; }
+  .registry-table:not(.registry-table-wide) [data-column='controlDate'] .registry-date-short { display: inline; }
+}
+@container (max-width: 760px) {
+  .registry-table:not(.registry-table-wide) :is([data-column='id'], [data-column='controlDate'], [data-column='documentType'], [data-column='controlFrequency']) { display: none; }
+  .registry-table:not(.registry-table-wide) th:is([data-column='instructionNumber'], [data-column='nextCheckpoint'], [data-column='executor']) { --registry-column-width: 14%; }
+  .registry-table:not(.registry-table-wide) th:is([data-column='deadline'], [data-column='extendedUntil']) { --registry-column-width: 10%; }
+  .registry-table:not(.registry-table-wide) .registry-date-full { display: none; }
+  .registry-table:not(.registry-table-wide) .registry-date-short { display: inline; }
+  .registry-table:not(.registry-table-wide) :is(.registry-date, .registry-checkpoint-link) { display: inline-block; vertical-align: middle; }
+  .registry-table:not(.registry-table-wide) .registry-urgency { position: relative; display: inline-flex; margin: 0 0 0 3px; overflow: visible; vertical-align: middle; }
+  .registry-table:not(.registry-table-wide) .registry-urgency > svg { display: block; }
+  .registry-table:not(.registry-table-wide) .registry-urgency > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .registry-table:not(.registry-table-wide) td { padding-inline: 6px; font-size: calc(10.5px + var(--app-font-offset)); }
+  .registry-table:not(.registry-table-wide) td:first-child { padding-inline: 3px; }
+  .registry-table:not(.registry-table-wide) .registry-sort { padding-inline: 5px; font-size: max(10px, calc(10px + var(--app-font-offset))); }
+  .registry-table:not(.registry-table-wide) th[data-column='documentType'] .registry-sort { gap: 2px; padding-inline: 3px; }
+  .registry-table:not(.registry-table-wide) th[data-column='documentType'] .registry-sort > svg { width: 9px; }
+  .registry-toolbar > .registry-actions .registry-button { gap: 6px; padding-inline: 10px; font-size: calc(11px + var(--app-font-offset)); }
+}
+@container (max-width: 520px) {
+  .registry-toolbar { flex-wrap: wrap; gap: 9px; }
+  .registry-toolbar > .registry-actions { width: 100%; }
+  .registry-toolbar > .registry-actions .registry-button { flex: 1; }
+  .registry-column-toggle > span { display: none; }
+  .registry-column-toggle { width: 30px; }
+  .registry-filter-summary { display: none; }
+  .registry-results-heading { padding-inline: 8px; gap: 5px; }
+  .registry-pagination { padding-inline: 8px; }
+  .registry-pagination-controls { gap: 9px; }
+  .registry-page-size > span { display: none; }
+  .registry-draft-label > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .registry-table:not(.registry-table-wide) :is([data-column='instructionNumber'], [data-column='executor']) { display: none; }
+  .registry-table:not(.registry-table-wide) th:is([data-column='deadline'], [data-column='extendedUntil']) { --registry-column-width: 17%; }
+  .registry-table:not(.registry-table-wide) th[data-column='nextCheckpoint'] { --registry-column-width: 20%; }
+  .registry-table-with-actions:not(.registry-table-wide) { --registry-action-width: 34px; }
+  .registry-setup { grid-template-columns: minmax(0, 1fr); text-align: center; }
+  .registry-setup-visual { min-height: 90px; padding: 12px 0 0; }
+  .registry-setup-art { width: min(36%, 126px); }
+  .registry-setup-content { padding: 10px 18px 18px; }
+  .registry-setup-content h2, .registry-setup-content > p { margin-inline: auto; }
+  .registry-setup-footer { justify-content: center; }
+}
+@media (max-height: 580px) {
+  .registry-workspace { gap: 10px; }
+  .registry-dialog-header { padding-block: 10px; }
+  .registry-dialog-body { padding-block: 12px; }
+  .registry-dialog-actions { padding-block: 7px; }
+}
+@media (max-width: 620px) {
+  .registry-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registry-filter-footer { align-items: flex-start; }
+  .registry-filter-footer > .registry-actions { margin-left: auto; }
+  .registry-instruction-columns, .registry-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .registry-instruction-control { padding: 14px 0 0; border: 0; border-top: 1px solid var(--border); }
+  .registry-field-wide { grid-column: auto; }
+  .registry-dialog-header, .registry-dialog-body, .registry-dialog-actions { padding-inline: 18px; }
+  .registry-dialog { max-width: calc(100vw - 20px); border-radius: 20px; }
+  .registry-confirm-actions .registry-button { white-space: normal; }
+  .registry-dialog-actions .registry-unsaved-label { display: none; }
+}

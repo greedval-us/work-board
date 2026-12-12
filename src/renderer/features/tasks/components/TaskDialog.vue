@@ -5,6 +5,7 @@ import { TASK_PRIORITIES } from '../../../../shared/registry.js';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
 import { formatDate } from '../../../../shared/dates.js';
 import TaskConfirmationDialog from './TaskConfirmationDialog.vue';
+import TaskOccurrenceMove from './TaskOccurrenceMove.vue';
 import TaskRecurrenceEditor from './TaskRecurrenceEditor.vue';
 import { useTaskEditor } from '../useTaskEditor.js';
 import '../taskControls.css';
@@ -19,7 +20,6 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 const { draft, recurring, occurrenceDate, firstOccurrence, completionDate, occurrenceCompleted, occurrenceAvailable,
   movableOccurrence, dirty, busy, error, save, remove, moveOccurrence } = useTaskEditor(props);
-const moveDate = shallowRef(occurrenceDate);
 const dialog = useTemplateRef('dialog');
 const confirmation = useTemplateRef('confirmation');
 const form = useTemplateRef('form');
@@ -29,8 +29,6 @@ const confirmationClosing = computed(() => Boolean(confirmation.value?.closing))
 const actionPending = shallowRef(false);
 const fieldsDisabled = computed(() => busy.value || closing.value || confirmationClosing.value);
 const interactionBusy = computed(() => fieldsDisabled.value || actionPending.value);
-const moveDisabled = computed(() => interactionBusy.value || dirty.value);
-const canMove = computed(() => !moveDisabled.value && moveDate.value && moveDate.value !== occurrenceDate);
 const dialogMotion = createDialogMotion(() => dialog.value);
 let pendingClose;
 let resolveClose;
@@ -101,9 +99,8 @@ async function saveAndClose() {
   } finally { actionPending.value = false; }
 }
 
-async function moveAndClose() {
-  if (!canMove.value || disposed) return false;
-  const destination = moveDate.value;
+async function moveAndClose(destination) {
+  if (interactionBusy.value || disposed) return false;
   actionPending.value = true;
   try {
     if (await moveOccurrence(destination)) return await finishClose(true, destination);
@@ -179,21 +176,8 @@ defineExpose({ requestClose });
               </label>
             </div>
           </div>
-          <section v-if="movableOccurrence" class="calendar-occurrence-move" aria-labelledby="calendar-occurrence-move-title">
-            <h3 id="calendar-occurrence-move-title">Перенос одного повторения</h3>
-            <p class="calendar-recurrence-help">
-              Текущая дата — <time :datetime="occurrenceDate">{{ formatDate(occurrenceDate) }}</time>.
-              <template v-if="task.originalDate"> По графику — <time :datetime="task.originalDate">{{ formatDate(task.originalDate) }}</time>.</template>
-            </p>
-            <div class="calendar-custom-date">
-              <label class="calendar-field">Новая дата повторения
-                <input v-model="moveDate" name="task-move-date" type="date" :min="DATE_LIMITS.MIN" :max="DATE_LIMITS.MAX"
-                  :disabled="moveDisabled" :aria-describedby="dirty ? 'calendar-move-dirty-help' : undefined" @keydown.enter.prevent="moveAndClose" />
-              </label>
-              <button type="button" class="calendar-button calendar-move-occurrence-button" :disabled="!canMove" @click="moveAndClose">Перенести</button>
-            </div>
-            <p v-if="dirty" id="calendar-move-dirty-help" class="calendar-recurrence-help">Сохраните изменения карточки, чтобы перенести повторение.</p>
-          </section>
+          <TaskOccurrenceMove v-if="movableOccurrence" :occurrence-date="occurrenceDate" :original-date="task.originalDate"
+            :busy="interactionBusy" :dirty="dirty" @move="moveAndClose" />
         </fieldset>
       </div>
       <p v-if="error" ref="errorRegion" class="calendar-task-error" role="alert" tabindex="-1">{{ error }}</p>

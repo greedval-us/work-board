@@ -1,7 +1,6 @@
 import { addCalendarDays, daysInMonth, isDate } from '../dates.js';
 import { getControlWeekday } from './recurrence.js';
-
-const MONTHS_PER_PERIOD = Object.freeze({ monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 });
+import { MONTHS_PER_PERIOD } from '../constants/recurrence.js';
 
 export function controlPeriodForDate(frequency, date) {
   if (!isDate(date)) return undefined;

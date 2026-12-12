@@ -20,11 +20,12 @@ else {
   observer.observe(document, { childList: true });
 }
 
+const ACTIVITY_REPORT_INTERVAL_MS = 250;
 let lastActivity = -Infinity;
 function reportActivity(event) {
   if (!event.isTrusted) return;
   const now = performance.now();
-  if (now - lastActivity < 250) return;
+  if (now - lastActivity < ACTIVITY_REPORT_INTERVAL_MS) return;
   lastActivity = now;
   ipcRenderer.send(IPC_SIGNALS.appActivity);
 }

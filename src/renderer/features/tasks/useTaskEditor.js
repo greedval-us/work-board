@@ -14,45 +14,60 @@ function scheduleFromDraft({ frequency, dayOfWeek, dayOfMonth, monthOfYear, cust
   return recurrence;
 }
 
-export function useTaskEditor({ task, date, generation, saveTask, removeTask, moveTaskOccurrence }) {
-  const existingRecurrence = task?.recurrence;
-  const occurrenceDate = task?.date ?? '';
-  const originalOccurrenceDate = task?.originalDate ?? occurrenceDate;
-  const movableOccurrence = Boolean(existingRecurrence?.frequency && isTaskOccurrence(task, originalOccurrenceDate));
-  const editingStart = !task?.seriesDate || task.seriesDate === occurrenceDate;
+function createRecurrenceDraft(recurrence) {
+  return {
+    frequency: recurrence?.frequency ?? '',
+    dayOfWeek: recurrence?.dayOfWeek ?? '',
+    dayOfMonth: recurrence?.dayOfMonth ?? '',
+    monthOfYear: recurrence?.monthOfYear ?? '',
+    customDates: [...(recurrence?.customDates ?? [])],
+  };
+}
+
+function useTaskDraft(task, date) {
+  const editingStart = !task?.seriesDate || task.seriesDate === task.date;
   const draft = reactive({
     title: task?.title ?? '', date: task?.seriesDate ?? task?.date ?? date, description: task?.description ?? '',
     priority: task?.priority ?? TASK_PRIORITY.NORMAL,
     completed: editingStart && (task?.completed ?? false),
-    recurrence: {
-      frequency: existingRecurrence?.frequency ?? '',
-      dayOfWeek: existingRecurrence?.dayOfWeek ?? '',
-      dayOfMonth: existingRecurrence?.dayOfMonth ?? '',
-      monthOfYear: existingRecurrence?.monthOfYear ?? '',
-      customDates: [...(existingRecurrence?.customDates ?? [])],
-    },
+    recurrence: createRecurrenceDraft(task?.recurrence),
   });
-  const occurrenceCompleted = editingStart ? toRef(draft, 'completed') : shallowRef(task.completed ?? false);
   const recurring = computed(() => Boolean(draft.recurrence.frequency));
   const recurrence = computed(() => scheduleFromDraft(draft.recurrence));
   const firstOccurrence = computed(() => firstTaskOccurrence({ date: draft.date, recurrence: recurrence.value }) ?? '');
+  const taskData = computed(() => ({
+    ...draft, completed: (!task || !recurring.value) && draft.completed, recurrence: recurrence.value,
+  }));
+  return { draft, recurring, firstOccurrence, editingStart, taskData };
+}
+
+function useTaskCompletion(task, { draft, recurring, firstOccurrence, editingStart, taskData }) {
+  const occurrenceDate = task?.date ?? '';
+  const originalOccurrenceDate = task?.originalDate ?? occurrenceDate;
+  const movableOccurrence = Boolean(task?.recurrence?.frequency && isTaskOccurrence(task, originalOccurrenceDate));
+  const occurrenceCompleted = editingStart ? toRef(draft, 'completed') : shallowRef(task.completed ?? false);
   const completionDate = computed(() => task?.date ?? firstOccurrence.value);
   if (!task) {
     watch([completionDate, recurring], ([next, repeating], [previous, wasRepeating]) => {
       if (next !== previous && (repeating || wasRepeating)) draft.completed = false;
     }, { flush: 'sync' });
   }
-  const taskData = computed(() => ({
-    ...draft, completed: (!task || !recurring.value) && draft.completed, recurrence: recurrence.value,
-  }));
   const occurrenceAvailable = computed(() => recurring.value && (task
     ? isTaskOccurrence(taskData.value, originalOccurrenceDate) : Boolean(completionDate.value)));
   const completionChange = computed(() => {
     if (!task || !occurrenceAvailable.value) return undefined;
-    const previous = existingRecurrence ? Boolean(task.completed) : false;
+    const previous = task.recurrence ? Boolean(task.completed) : false;
     if (occurrenceCompleted.value !== previous) return { date: occurrenceDate, completed: occurrenceCompleted.value };
     return undefined;
   });
+  return { occurrenceDate, movableOccurrence, completionDate, occurrenceCompleted, occurrenceAvailable, completionChange };
+}
+
+export function useTaskEditor({ task, date, generation, saveTask, removeTask, moveTaskOccurrence }) {
+  const state = useTaskDraft(task, date);
+  const { draft, recurring, firstOccurrence, taskData } = state;
+  const { occurrenceDate, movableOccurrence, completionDate, occurrenceCompleted,
+    occurrenceAvailable, completionChange } = useTaskCompletion(task, state);
   const original = JSON.stringify(taskData.value);
   const dirty = computed(() => Boolean(completionChange.value) || JSON.stringify(taskData.value) !== original);
   const busy = shallowRef(false);
@@ -70,7 +85,7 @@ export function useTaskEditor({ task, date, generation, saveTask, removeTask, mo
   function save() {
     return perform(() => {
       const data = validateTask(taskData.value);
-      if (existingRecurrence && !data.recurrence) data.recurrence = { frequency: '' };
+      if (task?.recurrence && !data.recurrence) data.recurrence = { frequency: '' };
       return saveTask(task?.id ?? null, data, generation, completionChange.value);
     }, 'Не удалось сохранить задачу.');
   }

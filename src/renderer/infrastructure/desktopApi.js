@@ -1,4 +1,5 @@
 import { IPC_CHANNELS } from '../../shared/ipc/channels.js';
+import { isPublicMessage } from '../../shared/ipc/results.js';
 import { DesktopError, ERROR_CODES, isErrorCode } from '../../shared/errors.js';
 
 export function getDesktopApi() {
@@ -7,6 +8,7 @@ export function getDesktopApi() {
   return api;
 }
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -23,6 +25,7 @@ export function createDesktopService(methods) {
   })));
 }
 
+/** @param {unknown} result Untrusted until the entire IPC envelope is validated. */
 function decodeResult(result) {
   if (record(result) && Object.keys(result).length === 2 && Object.hasOwn(result, 'ok')) {
     if (result.ok === true && Object.hasOwn(result, 'value')) return result.value;
@@ -30,8 +33,7 @@ function decodeResult(result) {
       const error = result.error;
       if (record(error) && Object.keys(error).length === 2
         && Object.hasOwn(error, 'code') && isErrorCode(error.code)
-        && Object.hasOwn(error, 'message') && typeof error.message === 'string'
-        && error.message.trim() && error.message.length <= 500) {
+        && Object.hasOwn(error, 'message') && isPublicMessage(error.message)) {
         throw new DesktopError(error.code, error.message);
       }
     }

@@ -54,8 +54,13 @@ export function createControlList({ app, service, now, closed, ready, columns, m
     loading.value = false;
   }
 
-  function resetList() {
+  function resetList({ databaseChanged = false } = {}) {
     requested = { ...displayed.value.criteria, page: REGISTRY_PAGINATION.DEFAULT_PAGE };
+    if (databaseChanged) {
+      requested.filters = emptyFilters();
+      Object.assign(draftFilters, requested.filters);
+      filterError.value = '';
+    }
     displayed.value = { criteria: requested, items: [], documentTypes: [], total: 0 };
     listError.value = '';
   }
@@ -110,8 +115,8 @@ export function createControlList({ app, service, now, closed, ready, columns, m
     return load();
   }
 
-  function updateToday() {
-    return syncToday() ? load() : Promise.resolve(false);
+  function updateToday({ refreshList = true } = {}) {
+    return syncToday() && refreshList ? load() : Promise.resolve(false);
   }
 
   function ensureLoaded() {

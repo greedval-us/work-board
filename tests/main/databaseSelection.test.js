@@ -9,7 +9,9 @@ import { DatabaseLocation } from '../../src/main/database/DatabaseLocation.js';
 import { DATABASE_CONFIG } from '../../src/main/database/databaseConfig.js';
 import { migrations } from '../../src/main/database/migrations.js';
 import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
+import { NotificationStateRepository } from '../../src/main/repositories/NotificationStateRepository.js';
 import { TaskRepository } from '../../src/main/repositories/TaskRepository.js';
+import { notificationKey } from '../../src/shared/notificationReference.js';
 
 const currentSchemaVersion = migrations.at(-1).version;
 
@@ -131,7 +133,10 @@ test('opening a version 4 database keeps existing instruction details and defaul
   assert.equal(database.connection.prepare('SELECT control_type FROM instructions WHERE id = 17').get().control_type, 'Плановый');
 });
 
-for (const [version, missing] of [[4, 'instruction fields'], [5, 'extension'], [6, 'checkpoint schedule']]) {
+for (const [version, missing] of [
+  [4, 'instruction fields'], [5, 'extension'], [6, 'checkpoint schedule'],
+  [13, 'notification receipts'], [14, 'task completion archive'],
+]) {
   test(`a version ${version} database missing its ${missing} is rejected`, t => {
     const { database, directory } = fixture(t);
     const filePath = path.join(directory, 'incomplete.sqlite');
@@ -230,6 +235,59 @@ test('opening version 9 preserves a series and its existing completion when movi
   const moved = tasks.moveOccurrence(8, originalDate, '2026-11-24');
   assert.equal(moved.completed, true);
   assert.equal(moved.originalDate, originalDate);
+});
+
+const legacyReceiptsKey = 'notifications.receipts.v1';
+const oldReceipt = { id: 'plan:1:2026-11-01T00:00:00.000Z', occurrence: '2026-11-13:2026-11-12', read: true, popup: false };
+
+function createLegacyNotifications(t, value) {
+  const { database, directory } = fixture(t);
+  const filePath = path.join(directory, 'version-12.sqlite');
+  createLegacyRegistryDatabase(filePath, 12);
+  const connection = new DatabaseSync(filePath);
+  try {
+    connection.prepare("INSERT INTO app_settings VALUES ('theme', 'dark'), (?, ?)").run(legacyReceiptsKey, value);
+  } finally { connection.close(); }
+  return { database, filePath, repository: new NotificationStateRepository(database) };
+}
+
+test('v12 receipts migrate once, preserving independent occurrences and hidden plans', t => {
+  const second = { ...oldReceipt, occurrence: '2026-11-14:2026-11-12', read: false, popup: true };
+  const { database, filePath, repository } = createLegacyNotifications(t, JSON.stringify([oldReceipt, second]));
+  database.replace({ filePath });
+  assert.deepEqual(repository.get(), new Map([[notificationKey(oldReceipt), oldReceipt], [notificationKey(second), second]]));
+  assert.equal(database.connection.prepare('SELECT value FROM app_settings WHERE key = ?').get(legacyReceiptsKey), undefined);
+  assert.equal(database.connection.prepare("SELECT value FROM app_settings WHERE key = 'theme'").get().value, 'dark');
+  database.close(); database.open();
+  assert.equal(repository.get().size, 2);
+});
+
+test('damaged legacy notification data cannot block opening and valid entries can still be recovered', t => {
+  for (const [source, expected] of [
+    ['[{"id":', []], ['{}', []],
+    [JSON.stringify([null, { ...oldReceipt, occurrence: 'invalid' }, oldReceipt]), [oldReceipt]],
+  ]) {
+    const { database, filePath, repository } = createLegacyNotifications(t, source);
+    assert.equal(database.replace({ filePath }).schemaVersion, currentSchemaVersion);
+    assert.deepEqual([...repository.get().values()], expected);
+    assert.equal(database.connection.prepare('SELECT value FROM app_settings WHERE key = ?').get(legacyReceiptsKey).value, source);
+  }
+});
+
+test('a failed receipt migration rolls back data, schema and version together', t => {
+  const source = JSON.stringify([oldReceipt]);
+  const { database, filePath, repository } = createLegacyNotifications(t, source);
+  const connection = new DatabaseSync(filePath);
+  try {
+    connection.exec("CREATE TRIGGER fail_migration BEFORE DELETE ON app_settings BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
+    assert.throws(() => database.replace({ filePath }));
+    assert.equal(connection.prepare('PRAGMA user_version').get().user_version, 12);
+    assert.equal(connection.prepare("SELECT name FROM sqlite_schema WHERE name = 'notification_receipts'").get(), undefined);
+    assert.equal(connection.prepare('SELECT value FROM app_settings WHERE key = ?').get(legacyReceiptsKey).value, source);
+    connection.exec('DROP TRIGGER fail_migration');
+  } finally { connection.close(); }
+  database.replace({ filePath });
+  assert.deepEqual([...repository.get().values()], [oldReceipt]);
 });
 
 test('missing selected database and create-on-existing never destroy files', (t) => {

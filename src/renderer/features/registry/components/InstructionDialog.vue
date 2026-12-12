@@ -1,10 +1,11 @@
 <script setup>
-import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
+import { nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { FileText } from 'lucide-vue-next';
 import { useAppStore } from '../../../app/appStore.js';
 import ControlRecordDialog from '../../control/ControlRecordDialog.vue';
 import ControlRecordFields from '../../control/ControlRecordFields.vue';
 import { recordDialogProps } from '../../control/recordDialogProps.js';
+import { useControlDraftChanges } from '../../control/useControlDraftChanges.js';
 import { createInstructionDraft, snapshotInstruction } from '../instructionDraft.js';
 import ControlCardDialog from './ControlCardDialog.vue';
 
@@ -14,16 +15,14 @@ const surface = useTemplateRef('surface');
 const fields = useTemplateRef('fields');
 const reportButton = useTemplateRef('reportButton');
 const form = ref(createInstructionDraft(props.record));
-const initialValue = JSON.stringify(form.value);
-const initialSchedule = JSON.stringify(form.value.controlSchedule);
-const dirty = computed(() => JSON.stringify(form.value) !== initialValue);
+const { dirty, scheduleChanged } = useControlDraftChanges(() => form.value);
 const reportOpen = shallowRef(false);
 const app = useAppStore();
 const generation = app.database?.generation;
 
 function save() {
   const data = snapshotInstruction(form.value);
-  if (JSON.stringify(data.controlSchedule) === initialSchedule) delete data.controlSchedule;
+  if (!scheduleChanged.value) delete data.controlSchedule;
   return props.saveRecord(data);
 }
 

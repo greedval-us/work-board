@@ -1,6 +1,7 @@
 import { AppError } from '../errors/AppError.js';
 import { publicError } from '../errors/publicError.js';
 import { ERROR_CODES } from '../../shared/errors.js';
+import { ipcFailure, ipcSuccess } from '../../shared/ipc/results.js';
 
 export function registerIpcHandlers({ ipcMain, requests, isTrusted, logger, authorize, onSuccess }) {
   const registered = [];
@@ -18,12 +19,12 @@ export function registerIpcHandlers({ ipcMain, requests, isTrusted, logger, auth
           // A background observer must never turn a committed write into a failed IPC result.
           try { onSuccess?.(channel); }
           catch (error) { logger.error('IPC completion observer failed', { channel }, error); }
-          return { ok: true, value };
+          return ipcSuccess(value);
         }
         catch (error) {
           const failure = publicError(error);
           if (failure.code !== ERROR_CODES.APPLICATION_LOCKED) logger.error('IPC request failed', { channel, code: failure.code }, error);
-          return { ok: false, error: failure };
+          return ipcFailure(failure);
         }
       });
       registered.push(channel);

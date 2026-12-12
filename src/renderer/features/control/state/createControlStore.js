@@ -56,8 +56,9 @@ export function createControlStore({ storeId, app: suppliedApp, service, now = (
     watch([() => app.database?.generation, ready, () => app.revision], ([generation, databaseReady], previous) => {
       invalidateList();
       records.cancelRecordRead();
-      if (generation !== previous[0] || databaseReady !== previous[1]) {
-        resetList();
+      const databaseChanged = generation !== previous[0];
+      if (databaseChanged || databaseReady !== previous[1]) {
+        resetList({ databaseChanged });
         showNotice('');
         dismissActionErrors();
         records.clearMutationError();

@@ -36,7 +36,8 @@
     "build:win:legacy": "npm run prepare:win:legacy && electron-builder --config electron-builder.legacy.config.cjs --win nsis portable --ia32",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:desktop": "npm run build:client && node scripts/checkDesktop.mjs",
-    "check": "npm test && npm run build:client"
+    "lint": "eslint src",
+    "check": "npm run lint && npm test && npm run build:client"
   },
   "dependencies": {
     "electron-log": "5.4.3",
@@ -67,6 +68,8 @@
     "concurrently": "9.2.0",
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-vue": "10.13.0",
     "pe-library": "2.0.1",
     "postcss": "8.5.31",
     "resedit": "3.1.0",

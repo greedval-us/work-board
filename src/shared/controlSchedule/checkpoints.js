@@ -23,28 +23,41 @@ function changedPlan(schedule, moves, from, to, deadline) {
   return changed;
 }
 
-export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
-  if (!schedule || !isDate(from) || !isDate(to) || from > to) return;
-  const lastScheduledDate = isDate(deadline) && deadline < to ? deadline : to;
-  const moves = scheduleMoves(schedule);
-  const changed = changedPlan(schedule, moves, from, lastScheduledDate, deadline);
+function marksInRange(schedule, from, to) {
   const marks = new Map();
   for (const mark of schedule.marks ?? []) {
     const { date, text } = mark;
     if (date >= from && date <= to && isDate(date) && typeof text === 'string' && text.trim()) marks.set(date, mark);
   }
+  return marks;
+}
 
-  // Merge saved dates with the recurrence, advancing each source only as rows are consumed.
-  const savedDates = [...new Set([...changed.keys(), ...marks.keys()])].sort();
-  const baseDates = scheduledDates(schedule, from, lastScheduledDate);
+function* mergeDates(baseDates, savedDates) {
   let baseDate = baseDates.next().value;
   let index = 0;
   while (baseDate || index < savedDates.length) {
     const savedDate = savedDates[index];
     const date = savedDate && (!baseDate || savedDate < baseDate) ? savedDate : baseDate;
+    yield { date, isBaseDate: date === baseDate };
+    if (date === baseDate) baseDate = baseDates.next().value;
+    if (date === savedDate) index += 1;
+  }
+}
+
+export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
+  if (!schedule || !isDate(from) || !isDate(to) || from > to) return;
+  const lastScheduledDate = isDate(deadline) && deadline < to ? deadline : to;
+  const moves = scheduleMoves(schedule);
+  const changed = changedPlan(schedule, moves, from, lastScheduledDate, deadline);
+  const marks = marksInRange(schedule, from, to);
+
+  // Merge saved dates with the recurrence, advancing each source only as rows are consumed.
+  const savedDates = [...new Set([...changed.keys(), ...marks.keys()])].sort();
+  const baseDates = scheduledDates(schedule, from, lastScheduledDate);
+  for (const { date, isBaseDate } of mergeDates(baseDates, savedDates)) {
     const originalDate = changed.get(date);
     const scheduled = changed.has(date)
-      || (date === baseDate && !moves.has(date) && !isControlPeriodOverridden(schedule, date));
+      || (isBaseDate && !moves.has(date) && !isControlPeriodOverridden(schedule, date));
     const mark = marks.get(date);
     if (scheduled || mark) {
       yield {
@@ -53,8 +66,6 @@ export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
         ...(mark?.actualDate ? { actualDate: mark.actualDate } : {}),
       };
     }
-    if (date === baseDate) baseDate = baseDates.next().value;
-    if (date === savedDate) index += 1;
   }
 }
 

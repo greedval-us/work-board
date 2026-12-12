@@ -14,6 +14,6 @@ module.exports = {
   // prepareLegacyWindows installs the pinned Electron ABI 110 / ia32 prebuild.
   npmRebuild: false,
   win: { ...base.win, target: [{ target: 'nsis', arch: ['ia32'] }, { target: 'portable', arch: ['ia32'] }] },
-  nsis: { ...base.nsis, artifactName: 'Work Board Setup ${version}-win7-10-ia32.${ext}' },
-  portable: { artifactName: 'Work Board ${version}-win7-10-ia32.${ext}' },
+  nsis: { ...base.nsis, artifactName: '${productName} Setup ${version}-win7-10-ia32.${ext}' },
+  portable: { artifactName: '${productName} ${version}-win7-10-ia32.${ext}' },
 };

@@ -1,0 +1,23 @@
+.registry-page { display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.registry-workspace { display: flex; flex: 1; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; container-type: inline-size; --registry-success: #236c3b; --registry-success-surface: #edf7ee; --registry-warning: #8d4c00; --registry-warning-surface: #fff4e5; }
+:root[data-appearance='dark'] .registry-workspace, :root[data-appearance='dark'] .registry-dialog { --registry-success: #91d6a7; --registry-success-surface: #273b2f; --registry-warning: #f1c07a; --registry-warning-surface: #403525; }
+.registry-dialog { --registry-success: #236c3b; --registry-success-surface: #edf7ee; --registry-warning: #8d4c00; --registry-warning-surface: #fff4e5; }
+.registry-toolbar, .registry-actions, .registry-filter-footer, .registry-results-heading, .registry-pagination, .registry-pagination-controls, .registry-page-buttons, .registry-dialog-header, .registry-dialog-actions { display: flex; align-items: center; gap: 12px; }
+.registry-toolbar { flex: 0 0 auto; justify-content: space-between; gap: 16px; min-height: 36px; }
+.registry-toolbar .page-heading { min-width: 0; margin: 0; }
+.registry-toolbar .page-heading h1 { white-space: nowrap; }
+.registry-toolbar > .registry-actions { flex-shrink: 0; flex-wrap: nowrap; gap: 8px; }
+.registry-actions { flex-wrap: wrap; }
+.control-views { display: flex; flex: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.control-scope-switch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.registry-button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 32px; padding: 6px 11px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: var(--panel); box-shadow: var(--control-shadow); font: inherit; font-size: calc(12px + var(--app-font-offset)); font-weight: 550; line-height: 1.35; white-space: nowrap; }
+.registry-button:hover { background: var(--raised); }
+.registry-button-primary { border-color: transparent; color: var(--on-accent); background: var(--accent); }
+.registry-button-primary:hover { background: var(--accent); filter: brightness(.95); }
+.registry-button-danger { border-color: transparent; color: var(--error); background: var(--error-surface); }
+.registry-button-danger:hover, .registry-delete-button:hover { color: var(--error); background: var(--error-surface); }
+.registry-delete-button { color: var(--error); }
+.registry-help { color: var(--muted); font-size: calc(11px + var(--app-font-offset)); }
+.registry-inline-action { display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; gap: 5px; min-height: 28px; padding: 4px 7px; border: 0; border-radius: 7px; color: var(--muted); background: transparent; font: inherit; font-size: calc(11px + var(--app-font-offset)); white-space: nowrap; }
+.registry-inline-action:hover { background: var(--grouped); color: var(--text); }
+.registry-inline-action[aria-pressed='true'] { color: var(--accent); background: var(--accent-surface); }
