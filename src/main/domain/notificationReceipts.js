@@ -1,10 +1,10 @@
-import { isPlanNotification } from '../../shared/notificationReference.js';
+import { isPlanNotification, parseNotificationOccurrence } from '../../shared/notificationReference.js';
 
 export function mergeNotificationReceipts({ today, planningEnabled, items: candidates }, previous, { items, read, popup }) {
   const requested = new Map(items.map(item => [item.id, item.occurrence]));
   // A hidden plan can reappear on the same day with its existing receipts.
   const receipts = planningEnabled ? new Map() : new Map([...previous].filter(([id, receipt]) =>
-    receipt.occurrence.endsWith(`:${today}`) && isPlanNotification(id.split(':', 1)[0])));
+    isPlanNotification(id.split(':', 1)[0]) && parseNotificationOccurrence(receipt.occurrence)?.today === today));
   let matched = false;
   let newlyShown = false;
   for (const item of candidates) {

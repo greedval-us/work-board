@@ -63,16 +63,14 @@ function* monthOccurrences(firstDate, from, to, step, dayOfMonth, monthOfYear) {
   }
 }
 
-function recurringDates({ frequency, firstDate, dayOfMonth, dayOfWeek, monthOfYear }, from, to) {
-  if (!isDate(firstDate)) return [];
+function* recurringDates({ frequency, firstDate, dayOfMonth, dayOfWeek, monthOfYear }, from, to) {
+  if (!isDate(firstDate)) return;
   if (Object.hasOwn(DAY_STEPS, frequency)) {
-    return dayOccurrences(firstDate, from, to, DAY_STEPS[frequency], frequency === 'weekly' ? dayOfWeek : undefined);
-  }
-  if (supportsControlDayOfMonth(frequency)) {
+    yield* dayOccurrences(firstDate, from, to, DAY_STEPS[frequency], frequency === 'weekly' ? dayOfWeek : undefined);
+  } else if (supportsControlDayOfMonth(frequency)) {
     const month = frequency === 'yearly' && isValidControlMonthOfYear(monthOfYear) ? monthOfYear : undefined;
-    return monthOccurrences(firstDate, from, to, MONTH_STEPS[frequency], dayOfMonth, month);
+    yield* monthOccurrences(firstDate, from, to, MONTH_STEPS[frequency], dayOfMonth, month);
   }
-  return [];
 }
 
 // Merge manual and automatic dates in order without materializing the recurrence.
@@ -93,7 +91,17 @@ export function* scheduledDates(schedule, from, to) {
   yield* manualDates.slice(manualIndex);
 }
 
+// Index manual dates once per operation, only if a move needs checking.
+export function scheduledDateLookup(schedule, deadline) {
+  const end = isDate(deadline) ? deadline : undefined;
+  let manual;
+  return date => {
+    if (!schedule.frequency || !isDate(date) || (end && date > end)) return false;
+    manual ??= new Set(Array.isArray(schedule.customDates) ? schedule.customDates : []);
+    return manual.has(date) || !recurringDates(schedule, date, date).next().done;
+  };
+}
+
 export function isScheduledDate(schedule, date, deadline) {
-  return isDate(date) && (!isDate(deadline) || date <= deadline)
-    && !scheduledDates(schedule, date, date).next().done;
+  return scheduledDateLookup(schedule, deadline)(date);
 }

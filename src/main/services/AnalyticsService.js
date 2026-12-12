@@ -1,10 +1,12 @@
 import { daysInMonth, localDate } from '../../shared/dates.js';
 import { normalizeAnalyticsFilters } from '../../shared/analytics.js';
+import { isControlOverdue } from '../../shared/controlRecord.js';
+import { REGISTRY_PAGINATION } from '../../shared/constants/registry.js';
 import { ValidationError } from '../../shared/errors.js';
 import { analyticsControls } from '../domain/analyticsControls.js';
 import { AnalyticsSummary } from '../domain/AnalyticsSummary.js';
 
-const INSTRUCTION_PAGE_SIZE = 25;
+const INSTRUCTION_PAGE_SIZE = REGISTRY_PAGINATION.DEFAULT_SIZE;
 
 function controlPageWindow(timeline, start) {
   let skipped = 0;
@@ -36,9 +38,9 @@ export class AnalyticsService {
     if (!Number.isSafeInteger(requestedPage) || requestedPage < 1) throw new ValidationError('Некорректный номер страницы.');
     const asOf = this.today();
     const summary = new AnalyticsSummary();
-    for (const { date, closed, executorKey, executorLabel } of analyticsControls(this.repository.records(filters), filters)) {
+    for (const { date, status, closed, executorKey, executorLabel } of analyticsControls(this.repository.records(filters), filters)) {
       summary.add({ month: date.slice(0, 7), executorKey, executorLabel, total: 1,
-        closed: Number(closed), overdue: Number(!closed && date < asOf) });
+        closed: Number(closed), overdue: Number(isControlOverdue(date, asOf, status, closed)) });
     }
     const result = summary.toResult();
     const executorOptions = this.repository.executorOptions().sort((left, right) => left.label.localeCompare(right.label, 'ru-RU'));

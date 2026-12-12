@@ -1,10 +1,11 @@
+import { CONTROL_FILTER_LIMITS } from './constants/control.js';
 import {
   CHECKPOINT_FILTER_LABELS, INSTRUCTION_STATUSES, REGISTRY_DEFAULT_SORT,
   REGISTRY_PAGINATION, REGISTRY_REPORT_TYPE, SORT_DIRECTIONS,
 } from './constants/registry.js';
 import { validateDate } from './dates.js';
 import { ValidationError } from './errors.js';
-import { validateDateRange, validateEnum as enumValue, validateRecord as record, validateText as text } from './validation.js';
+import { validateDateRange, validateEnum as enumValue, validateLimitedText, validateRecord as record } from './validation.js';
 
 export function emptyFilters() {
   return { instructionNumber: '', deadlineFrom: '', deadlineTo: '', executor: '', documentType: '', status: '', executionMark: '', checkpoint: '' };
@@ -13,7 +14,9 @@ export function emptyFilters() {
 export function normalizeFilters(value = {}) {
   const data = record(value, 'Фильтры');
   const filters = emptyFilters();
-  for (const key of Object.keys(filters)) filters[key] = text(data[key], 'Фильтр').trim();
+  for (const key of Object.keys(filters)) {
+    filters[key] = validateLimitedText(data[key], 'Фильтр', CONTROL_FILTER_LIMITS[key]).trim();
+  }
   if (filters.deadlineFrom) validateDate(filters.deadlineFrom, 'Срок с');
   if (filters.deadlineTo) validateDate(filters.deadlineTo, 'Срок по');
   validateDateRange(filters.deadlineFrom, filters.deadlineTo);

@@ -1,11 +1,12 @@
 import { WindowLifecycle } from './WindowLifecycle.js';
 import { isWindowMainFrame } from '../ipc/isWindowMainFrame.js';
 import { IPC_EVENTS, IPC_SIGNALS, STARTUP_CHANNEL } from '../../shared/ipc/events.js';
+import { APP_NAME } from '../../shared/constants/runtime.js';
 
 // Inject platform capabilities so tests never publish reminders to the user's desktop.
 export function startDesktopApplication({ app, dialog, ipcMain, createWindow, createServices,
   createTray, buildMenu, logger, platform = process.platform }) {
-  app.setName('Work Board');
+  app.setName(APP_NAME);
   let mainWindow = null;
   let windowPainted = false;
   let services;
@@ -17,8 +18,8 @@ export function startDesktopApplication({ app, dialog, ipcMain, createWindow, cr
 
   function failStartup(error) {
     if (lifecycle.quitting) return;
-    logger.error('Failed to start Work Board:', error);
-    dialog.showErrorBox('Не удалось открыть Work Board',
+    logger.error(`Failed to start ${APP_NAME}:`, error);
+    dialog.showErrorBox(`Не удалось открыть ${APP_NAME}`,
       'Проверьте доступ к папке данных приложения. Подробности записаны в журнале.');
     lifecycle.requestQuit();
   }
@@ -98,7 +99,7 @@ export function startDesktopApplication({ app, dialog, ipcMain, createWindow, cr
       ipcMain.handle(STARTUP_CHANNEL, async event => {
         if (!isWindowMainFrame(mainWindow, event)) throw new Error('Недопустимый источник запроса.');
         await ready;
-        if (!services || lifecycle.quitting) throw new Error('Не удалось открыть Work Board.');
+        if (!services || lifecycle.quitting) throw new Error(`Не удалось открыть ${APP_NAME}.`);
         return services.getStartupAppearance();
       });
       ipcMain.on(IPC_SIGNALS.notificationListening, onNotificationListening);

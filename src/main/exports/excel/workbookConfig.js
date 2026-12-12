@@ -1,9 +1,10 @@
 import { INSTRUCTION_COLUMNS } from '../../../shared/constants/registry.js';
+import { APP_NAME } from '../../../shared/constants/runtime.js';
 import { normalizeExportRequest } from '../../../shared/registryRequests.js';
 import { PLAN_COLUMNS, PLAN_ITEM_COLUMN, PLAN_ACTIVITY_COLUMN, normalizePlanExportRequest } from '../../../shared/planning.js';
 
 export const WORKBOOK_CONFIG = Object.freeze({
-  CREATOR: 'Work Board', INSTRUCTIONS_SHEET: 'Указания', PARAMETERS_SHEET: 'Параметры',
+  CREATOR: APP_NAME, INSTRUCTIONS_SHEET: 'Указания', PARAMETERS_SHEET: 'Параметры',
   HEADER_ROW: 1, FONT_NAME: 'Calibri', FONT_SIZE: 13,
   HEADER_TEXT_COLOR: 'FFFFFFFF', HEADER_FILL_COLOR: 'FF0068D9',
   TABLE_BORDER_COLOR: 'FF808080',

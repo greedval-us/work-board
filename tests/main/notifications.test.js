@@ -43,6 +43,29 @@ function fixture(t) {
 
 const reference = item => ({ id: item.id, occurrence: item.occurrence });
 
+test('notification candidates retain early checks on future plans without loading full registry rows', t => {
+  const { instruction, instructions, service, plans, settingsService } = fixture(t);
+  settingsService.setPlanningEnabled(true);
+  const horizon = '2026-11-15';
+  const controlSchedule = { frequency: 'custom', customDates: ['2026-11-27'],
+    moves: [{ from: '2026-11-27', to: horizon }] };
+  const item = instruction({ extendedUntil: '2026-12-01', controlSchedule });
+  const plan = plans.create({ ...item, planItem: 'п. 5', activity: 'Сверка' });
+  plans.create({ ...plan, status: 'completed' });
+  plans.closeControl(plans.create(plan).id);
+  plans.create({ ...plan, controlDate: '2026-11-20', deadline: '2026-12-01',
+    controlSchedule: { frequency: 'daily', firstDate: '2026-11-20' } });
+  const candidates = plans.notificationCandidates(horizon);
+  assert.deepEqual(candidates.deadlines, []);
+  assert.deepEqual(candidates.schedules.map(row => row.id), [plan.id]);
+  assert.equal(Object.hasOwn(candidates.schedules[0], 'activity'), false);
+  const reads = [instructions, plans].map(repository => t.mock.method(repository, 'all'));
+  assert.deepEqual(service.list().items.map(row => [row.kind, row.date, row.planItem]), [
+    ['checkpoint', horizon, undefined], ['planCheckpoint', horizon, plan.planItem],
+  ]);
+  for (const read of reads) assert.equal(read.mock.callCount(), 0);
+});
+
 test('planning reminders keep separate receipts and follow moves, marks, closure and the planning setting', t => {
   const { database, plans, instruction, service } = fixture(t);
   const settings = new SettingsRepository(database);

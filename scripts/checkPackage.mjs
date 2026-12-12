@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as asar from '@electron/asar';
 import { NtExecutable, NtExecutableResource } from 'pe-library';
 import modernPackaging from '../electron-builder.config.cjs';
+import { REGISTRY_REPORT } from '../src/main/exports/excel/workbookConfig.js';
 import {
   PROJECT_ROOT as root, createElectronEnvironment, readProjectMetadata, runProcess, TemporaryDirectory,
 } from './lib/runtime.mjs';
@@ -77,6 +78,8 @@ function verifyWindowsIcon(filename) {
 }
 
 verifyWindowsIcon(executable);
+const { normalize, ...report } = REGISTRY_REPORT;
+const workbookSample = { report, normalized: normalize({ reportType: 'full' }), rows: [{ instructionNumber: '0001/К' }] };
 const runtimeCheck = `
   const assert = require('node:assert/strict');
   const path = require('node:path');
@@ -97,13 +100,19 @@ const runtimeCheck = `
   db.prepare('INSERT INTO sample VALUES (?)').run('0001/К');
   assert.equal(db.prepare('SELECT value FROM sample').get().value, '0001/К');
   db.close();
-  const workbook = new ExcelJS.Workbook();
-  workbook.addWorksheet('Указания').addRow(['0001/К']);
-  workbook.xlsx.writeBuffer().then(async buffer => {
+  const { Worker } = require('node:worker_threads');
+  const { once } = require('node:events');
+  const worker = new Worker(path.join(archive, isLegacy
+    ? 'build/legacy/workbookWorker.cjs' : 'src/main/exports/excel/workbookWorker.js'), {
+    workerData: { ...${JSON.stringify(workbookSample)}, exportedAt: new Date() }, execArgv: [],
+  });
+  once(worker, 'message').then(async ([{ bytes, error }]) => {
+    if (error) throw error;
+    const buffer = Buffer.from(bytes);
     assert.ok(buffer.byteLength > 1000);
     const reopened = new ExcelJS.Workbook();
     await reopened.xlsx.load(buffer);
-    assert.equal(reopened.getWorksheet('Указания').getCell('A1').value, '0001/К');
+    assert.equal(reopened.getWorksheet('Указания').getCell('D2').value, '0001/К');
     const hashFile = filename => createHash('sha256').update(fs.readFileSync(filename)).digest('hex');
     fs.writeFileSync(reportFile, JSON.stringify({
       architecture: process.arch,

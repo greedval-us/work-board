@@ -268,7 +268,7 @@ test('today and overdue checkpoint filters can match the same instruction', (t) 
   const { instructions } = fixture(t);
   const today = '2026-10-25';
   const both = instructions.create(instruction({
-    status: 'completed', controlSchedule: { frequency: 'daily', firstDate: '2026-10-23' },
+    status: 'in_progress', controlSchedule: { frequency: 'daily', firstDate: '2026-10-23' },
   }));
   const todayOnly = instructions.create(instruction({
     controlSchedule: { frequency: 'custom', customDates: [today] },

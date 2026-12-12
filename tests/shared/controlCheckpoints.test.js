@@ -4,6 +4,22 @@ import {
   getNextControlCheckpoint, iterateControlCheckpoints, listControlCheckpoints, validateControlSchedule,
 } from '../../src/shared/controlSchedule.js';
 
+test('checking many moves scans the manual dates a bounded number of times', () => {
+  const date = day => `2026-01-${String(day).padStart(2, '0')}`;
+  const originals = Array.from({ length: 15 }, (_, index) => date(2 * index + 1));
+  const moves = originals.map((from, index) => ({ from, to: date(2 * index + 2) }));
+  const schedule = validateControlSchedule({ frequency: 'custom', customDates: originals, moves });
+  let reads = 0;
+  schedule.customDates = new Proxy(schedule.customDates, {
+    get(target, property) {
+      if (property === '0') reads++;
+      return target[property];
+    },
+  });
+  assert.equal(getNextControlCheckpoint(schedule, '2026-01-31'), '2026-01-02');
+  assert.ok(reads <= 2, `manual dates scanned ${reads} times`);
+});
+
 test('each next checkpoint matches the first unmarked planned row as the schedule is completed', () => {
   const bounds = { from: '2026-01-01', to: '2026-06-30', deadline: '2026-05-31' };
   const schedule = validateControlSchedule({

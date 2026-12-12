@@ -17,7 +17,7 @@ export class AnalyticsRepository {
       values.push(filters.executor);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    return this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, deadline, ${this.itemColumns}
+    return this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, deadline, status, ${this.itemColumns}
       extended_until AS extendedUntil, closed_at AS closedAt, control_schedule AS controlSchedule,
       executor AS executorLabel, executor_search AS executorKey FROM ${this.table} ${where} ORDER BY id`).iterate(...values);
   }

@@ -1,3 +1,5 @@
+import { APP_NAME } from '../../shared/constants/runtime.js';
+
 export class WindowLifecycle {
   constructor({ app, getWindow, createTray, buildMenu, beforeRestore, logger = console, platform = process.platform }) {
     Object.assign(this, { app, getWindow, createTray, buildMenu, beforeRestore, logger, platform });
@@ -11,9 +13,9 @@ export class WindowLifecycle {
     let tray;
     try {
       tray = this.createTray();
-      tray.setToolTip('Work Board');
+      tray.setToolTip(APP_NAME);
       tray.setContextMenu(this.buildMenu([
-        { label: 'Открыть Work Board', click: () => this.restoreWindow() },
+        { label: `Открыть ${APP_NAME}`, click: () => this.restoreWindow() },
         { type: 'separator' },
         { label: 'Выход', click: () => this.requestQuit() },
       ]));
@@ -21,7 +23,7 @@ export class WindowLifecycle {
       this.tray = tray;
       return this.hasTray();
     } catch (error) {
-      this.logger.error('Failed to create Work Board tray:', error);
+      this.logger.error(`Failed to create ${APP_NAME} tray:`, error);
       this.destroyTray(tray);
       return false;
     }
@@ -85,7 +87,7 @@ export class WindowLifecycle {
     try {
       if (tray && !tray.isDestroyed()) tray.destroy();
     } catch (error) {
-      this.logger.error('Failed to destroy Work Board tray:', error);
+      this.logger.error(`Failed to destroy ${APP_NAME} tray:`, error);
     }
   }
 

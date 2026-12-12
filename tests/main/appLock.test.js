@@ -4,9 +4,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { AppLockService } from '../../src/main/services/AppLockService.js';
+import { APP_LOCK_TIMEOUT_LABELS, APP_LOCK_TIMEOUT_MINUTES, DEFAULT_APP_LOCK_TIMEOUT_MINUTES } from '../../src/shared/appLock.js';
 
 const PASSWORD = 'Пароль для Work Board';
 const MINUTE_MS = 60_000;
+
+test('the lock selector keeps numeric timeout values compatible with saved configurations', () => {
+  assert.deepEqual(APP_LOCK_TIMEOUT_MINUTES, [5, 60, 180]);
+  assert.deepEqual(APP_LOCK_TIMEOUT_MINUTES.map(minutes => APP_LOCK_TIMEOUT_LABELS[minutes]), ['5 минут', '1 час', '3 часа']);
+  assert.equal(DEFAULT_APP_LOCK_TIMEOUT_MINUTES, 5);
+});
 
 async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'work-board-lock-'));

@@ -1,4 +1,4 @@
-import { computed, nextTick, shallowRef, watch } from 'vue';
+import { computed, nextTick, proxyRefs, shallowRef, watch } from 'vue';
 import { moveControlCheckpoint } from '../../../../shared/controlSchedule.js';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
 import { isDate, localDate } from '../../../../shared/dates.js';
@@ -9,7 +9,7 @@ import { useControlScheduleSettings } from './useControlScheduleSettings.js';
 import { useControlSchedulePeriods } from './useControlSchedulePeriods.js';
 
 // Own transient editor state; only accepted schedule edits update the parent model.
-export function useControlScheduleEditor(schedule, props, { section, customDateInput }) {
+export function useControlScheduleEditor(schedule, props, section) {
   const openDate = shallowRef(isDate(props.selectedDate) ? props.selectedDate : '');
   const plannedDate = shallowRef(openDate.value);
   const moveError = shallowRef('');
@@ -25,7 +25,6 @@ export function useControlScheduleEditor(schedule, props, { section, customDateI
     return { min: openDate.value < min ? openDate.value : min, max: openDate.value > max ? openDate.value : max };
   });
   const settings = useControlScheduleSettings(schedule, props, {
-    customDateInput,
     showMonth,
     onRemoveDate(date) {
       if (openDate.value === date && !marksByDate.value.get(date)?.text.trim()) toggleMark(date);
@@ -147,8 +146,11 @@ export function useControlScheduleEditor(schedule, props, { section, customDateI
   watch(() => props.selectedDate, focusSelectedDate);
 
   return {
-    ...settings, ...periods, openDate, plannedDate, plannedDateBounds, moveError, month, showPreview, marksByDate, rows, inControlPeriod,
-    showMonth, selectMonth, toggleMark, actualDateDraft, updateActualDate, updateMark,
-    updatePlannedDate, moveCheckpoint, cancelMove, focusSelectedDate,
+    settings: proxyRefs(settings),
+    periods: proxyRefs(periods),
+    preview: proxyRefs({ visible: showPreview, month, rows, openDate, showMonth, selectMonth, toggleMark }),
+    marks: proxyRefs({ byDate: marksByDate, actualDateDraft, updateActualDate, updateMark }),
+    moves: proxyRefs({ plannedDate, plannedDateBounds, error: moveError, inControlPeriod, updatePlannedDate, moveCheckpoint, cancelMove }),
+    focusSelectedDate,
   };
 }

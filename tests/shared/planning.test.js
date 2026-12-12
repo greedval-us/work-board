@@ -11,6 +11,8 @@ test('plan items preserve their text and belong only to planning records and que
   assert.equal(validatePlan(row).planItem, row.planItem);
   assert.equal(validatePlan({ ...row, planItem: undefined }).planItem, '');
   assert.throws(() => validatePlan({ ...row, planItem: 2 }), /Пункт плана/);
+  assert.equal(validatePlan({ ...row, planItem: 'а'.repeat(500) }).planItem.length, 500);
+  assert.throws(() => validatePlan({ ...row, planItem: 'а'.repeat(501) }), /Пункт плана/);
   assert.equal(validatePlan(row).activity, row.activity);
   assert.equal(validatePlan({ ...row, activity: undefined }).activity, '');
   assert.throws(() => validatePlan({ ...row, activity: 2 }), /Мероприятие/);

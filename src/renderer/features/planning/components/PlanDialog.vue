@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, useTemplateRef } from 'vue';
 import { Plus, X } from 'lucide-vue-next';
-import { PLAN_ACTIVITY_LIMIT } from '../../../../shared/planning.js';
+import { PLAN_ACTIVITY_LIMIT, PLAN_ITEM_LIMIT } from '../../../../shared/planning.js';
 import ControlRecordDialog from '../../control/ControlRecordDialog.vue';
 import ControlRecordFields from '../../control/ControlRecordFields.vue';
 import { recordDialogProps } from '../../control/recordDialogProps.js';
@@ -76,7 +76,7 @@ defineExpose({
             </template>
             <template #execution-start>
               <label class="registry-field registry-field-wide">
-                <span>Пункт плана</span><input v-model="row.draft.planItem" name="planItem" type="text" maxlength="500" />
+                <span>Пункт плана</span><input v-model="row.draft.planItem" name="planItem" type="text" :maxlength="PLAN_ITEM_LIMIT" />
               </label>
             </template>
           </ControlRecordFields>

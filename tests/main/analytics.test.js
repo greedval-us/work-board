@@ -51,10 +51,34 @@ function fixture(t, seed) {
 const filters = { from: '2026-10-01', to: '2026-10-26' };
 test('analytics excludes personal tasks from totals and monthly control', t => {
   const result = fixture(t).summary({ filters: { ...filters, entityType: 'tasks', priority: 'urgent' } });
-  assert.deepEqual(result.totals, { total: 4, closed: 0, active: 4, overdue: 3, closedRate: 0 });
+  assert.deepEqual(result.totals, { total: 4, closed: 0, active: 4, overdue: 1, closedRate: 0 });
   assert.deepEqual(result.timeline, [{ month: '2026-10', total: 4, closed: 0, active: 4 }]);
   assert.deepEqual(result.filters, { ...filters, executor: '' });
   assert.equal(result.instructions, null);
+});
+
+test('completed but unarchived records stay visible without overdue deadlines or checks', t => {
+  const connection = new DatabaseSync(':memory:');
+  t.after(() => connection.close());
+  migrate(connection);
+  const database = { connection };
+  const today = '2026-12-12';
+  for (const planning of [false, true]) {
+    const repo = planning ? new PlanRepository(database) : new InstructionRepository(database);
+    const analytics = new AnalyticsService({ repository: new AnalyticsRepository(database, { planning }), today: () => today });
+    const { id } = repo.create({ title: 'Контроль', executor: 'Исполнитель', instructionNumber: '1',
+      controlDate: '2026-12-01', deadline: '2026-12-10', status: 'completed',
+      controlSchedule: { frequency: 'custom', customDates: ['2026-12-05'] } });
+    const filter = { filters: { checkpoint: 'overdue' }, today };
+    assert.equal(repo.list().total, 1);
+    assert.equal(repo.list(filter).total, 0);
+    assert.deepEqual(repo.all(filter), []);
+    assert.deepEqual([...repo.overdueCandidates(today)], []);
+    assert.deepEqual(analytics.summary().totals, { total: 2, active: 2, closed: 0, overdue: 0, closedRate: 0 });
+    repo.update(id, { status: 'in_progress' });
+    assert.equal(repo.list(filter).total, 1);
+    assert.equal(analytics.summary().totals.overdue, 2);
+  }
 });
 
 test('analytics counts scheduled, moved and marked checkpoints by their own dates and executor', t => {
@@ -124,8 +148,8 @@ test('analytics expands dates by period and paginates controls by date and instr
 test('analytics groups executor spelling variants and sorts by total then name', t => {
   const result = fixture(t).summary({ filters });
   assert.deepEqual(result.executors, [
-    { key: 'иванов', label: 'Иванов', total: 2, closed: 0, active: 2, overdue: 2 },
-    { key: 'белов', label: 'Белов', total: 1, closed: 0, active: 1, overdue: 1 },
+    { key: 'иванов', label: 'Иванов', total: 2, closed: 0, active: 2, overdue: 1 },
+    { key: 'белов', label: 'Белов', total: 1, closed: 0, active: 1, overdue: 0 },
     { key: 'петров', label: 'Петров', total: 1, closed: 0, active: 1, overdue: 0 },
   ]);
 });
@@ -136,7 +160,7 @@ test('analytics keeps closed instructions in history without counting them as ac
     connection.prepare('UPDATE instructions SET closed_at = ? WHERE id IN (1, 3)').run(closedAt);
   });
   const result = service.summary({ filters });
-  assert.deepEqual(result.totals, { total: 4, closed: 2, active: 2, overdue: 1, closedRate: 50 });
+  assert.deepEqual(result.totals, { total: 4, closed: 2, active: 2, overdue: 0, closedRate: 50 });
   assert.deepEqual(result.timeline, [{ month: '2026-10', total: 4, closed: 2, active: 2 }]);
   assert.deepEqual(result.executors.find(row => row.key === 'иванов'), {
     key: 'иванов', label: 'Иванов', total: 2, closed: 2, active: 0, overdue: 0,
@@ -155,7 +179,7 @@ test('analytics matches the exact executor key in totals and instructions', t =>
   const result = service.summary({ filters: { ...filters, executor: 'иванов' } });
   assert.equal(result.totals.total, 2);
   assert.equal(result.filters.executor, 'иванов');
-  assert.deepEqual(result.executors, [{ key: 'иванов', label: 'Иванов', total: 2, closed: 0, active: 2, overdue: 2 }]);
+  assert.deepEqual(result.executors, [{ key: 'иванов', label: 'Иванов', total: 2, closed: 0, active: 2, overdue: 1 }]);
   assert.deepEqual(result.timeline, [{ month: '2026-10', total: 2, closed: 0, active: 2 }]);
   assert.deepEqual(result.instructions, {
     items: [

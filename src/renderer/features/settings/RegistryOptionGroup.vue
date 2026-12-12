@@ -36,8 +36,8 @@ watch([() => props.options, () => props.executorContacts], ([options, contacts],
       edits.delete(executor);
       continue;
     }
-    const previous = executorContactFor(executor, previousContacts);
-    const saved = executorContactFor(executor, contacts);
+    const previous = executorContactFor(executor, previousContacts, options.executor);
+    const saved = executorContactFor(executor, contacts, options.executor);
     for (const field of contactFields) {
       const selected = draft.contact[field];
       if (selected === previous[field] || (selected && !options[field].includes(selected))) draft.contact[field] = saved[field];
@@ -65,7 +65,7 @@ async function add(event) {
 async function edit(option, event) {
   const row = event.currentTarget.closest('li');
   const draft = { value: option };
-  if (isExecutor.value) draft.contact = executorContactFor(option, props.executorContacts);
+  if (isExecutor.value) draft.contact = executorContactFor(option, props.executorContacts, props.options.executor);
   edits.set(option, draft);
   await nextTick();
   const input = row.querySelector('input');
@@ -108,7 +108,7 @@ function canSave(option) {
   if (!value) return false;
   if (value !== option) return true;
   if (!isExecutor.value) return false;
-  const saved = executorContactFor(option, props.executorContacts);
+  const saved = executorContactFor(option, props.executorContacts, props.options.executor);
   return contactFields.some(field => draft.contact[field] !== saved[field]);
 }
 

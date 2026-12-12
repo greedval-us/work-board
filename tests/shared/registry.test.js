@@ -37,6 +37,22 @@ test('instruction validation ignores a legacy control type from an older client'
   assert.equal(data.controlSchedule.frequency, '');
 });
 
+test('control text and search inputs enforce the form limits on both sides of IPC', () => {
+  for (const [field, limit] of Object.entries({
+    incomingNumber: 200, instructionNumber: 200, title: 500, summary: 20_000, executionMark: 10_000,
+    executor: 300, documentType: 300, source: 300,
+  })) {
+    const value = 'я'.repeat(limit);
+    assert.equal(validateInstruction(instruction({ [field]: value }))[field], value);
+    assert.throws(() => validateInstruction(instruction({ [field]: value + 'я' })), ValidationError, field);
+  }
+  for (const [field, limit] of Object.entries({ instructionNumber: 200, executor: 300, executionMark: 500 })) {
+    const value = 'я'.repeat(limit);
+    assert.equal(normalizeFilters({ [field]: value })[field], value);
+    assert.throws(() => normalizeFilters({ [field]: value + 'я' }), ValidationError, field);
+  }
+});
+
 test('instruction validation uses the extended deadline for active checkpoint dates', () => {
   const controlSchedule = {
     frequency: 'custom',

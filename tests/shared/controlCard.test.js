@@ -55,3 +55,16 @@ test('Ф‑21 prefills the matched executor contact and allows clearing it for o
   assert.equal(controlCardFields({ executor: 'Другой исполнитель' }, contacts).executorPhone, '');
   assert.equal(normalizeControlCardFields({ executorPhone: '' }, defaults).executorPhone, '');
 });
+
+test('Ф‑21 matches Unicode equivalents but never guesses between legacy duplicate executors', () => {
+  const first = 'Иванов И.';
+  const second = 'Иванов\u00a0И.';
+  const contacts = [
+    { executor: first, department: 'Первый', executorPhone: '111' },
+    { executor: second, department: 'Второй', executorPhone: '222' },
+  ];
+  assert.equal(controlCardFields({ executor: second }, contacts.slice(0, 1)).executorPhone, '111');
+  assert.equal(controlCardFields({ executor: second }, contacts).executorPhone, '222');
+  assert.equal(controlCardFields({ executor: first.toUpperCase() }, contacts).executorPhone, '');
+  assert.equal(controlCardFields({ executor: second }, contacts.slice(0, 1), [first, second]).executorPhone, '');
+});

@@ -13,9 +13,10 @@ export { emptyFilters, normalizeExportRequest, normalizeFilters, normalizeListRe
 export { daysInMonth, validateDate, localDate, formatDate, addCalendarDays } from './dates.js';
 export { validateId } from './validation.js';
 export { ValidationError } from './errors.js';
+export { normalizeSearch } from './search.js';
 
-export function validateInstruction(value) {
-  return validateControlFields(record(value, 'Указание'), 'Название указания');
+export function validateInstruction(value, saved) {
+  return validateControlFields(record(value, 'Указание'), 'Название указания', saved);
 }
 
 export function validateTask(value) {
@@ -32,10 +33,6 @@ export function validateTask(value) {
     completed,
     ...(recurrence ? { recurrence } : {}),
   };
-}
-
-export function normalizeSearch(value) {
-  return value.normalize('NFKC').toLocaleLowerCase('ru-RU');
 }
 
 export { effectiveDeadline as instructionDeadline };

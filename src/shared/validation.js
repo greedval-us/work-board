@@ -11,6 +11,15 @@ export function validateText(value, label, required = false) {
   return value;
 }
 
+export function validateLimitedText(value, label, limit, { required = false, saved } = {}) {
+  const text = validateText(value, label, required);
+  // An unchanged legacy value must not block edits to other fields.
+  if (limit !== undefined && text.length > limit && text !== saved) {
+    throw new ValidationError(`${label}: допустимо до ${limit} символов.`);
+  }
+  return text;
+}
+
 export function validateEnum(value, choices, label) {
   if (typeof value !== 'string' || !Object.hasOwn(choices, value)) throw new ValidationError(`${label}: выберите значение из списка.`);
   return value;

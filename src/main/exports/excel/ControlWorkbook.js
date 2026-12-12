@@ -3,6 +3,7 @@ import {
   localDate, REGISTRY_REPORT_LABELS, REGISTRY_REPORT_TYPE,
 } from '../../../shared/registry.js';
 import { CONTROL_FREQUENCIES } from '../../../shared/controlSchedule.js';
+import { isControlOverdue } from '../../../shared/controlRecord.js';
 import { requireFromApp } from '../../runtime/appPaths.js';
 import { addTableRow, addTableSheet, fitTable } from './worksheetTable.js';
 import { WORKBOOK_CONFIG as config } from './workbookConfig.js';
@@ -54,7 +55,7 @@ export function createControlWorkbook({ rows, normalized, exportedAt, report }) 
   const exportedDate = normalized.today ?? localDate(exportedAt);
   for (const item of rows) {
     const row = addTableRow(sheet, formatRow(item, normalized.reportType));
-    if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && item.nextCheckpoint && item.nextCheckpoint < exportedDate) {
+    if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && isControlOverdue(item.nextCheckpoint, exportedDate, item.status, item.closedAt)) {
       row.getCell('nextCheckpoint').font = { ...row.font, color: { argb: config.OVERDUE_TEXT_COLOR } };
     }
   }

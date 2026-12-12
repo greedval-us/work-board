@@ -1,6 +1,8 @@
 <script setup>
 import { useTemplateRef } from 'vue';
 import { effectiveDeadline } from '../../../shared/controlRecord.js';
+import { CONTROL_FIELD_LIMITS as limits } from '../../../shared/constants/control.js';
+import { INSTRUCTION_STATUS } from '../../../shared/constants/registry.js';
 import { INSTRUCTION_OPTION_LABELS } from '../../../shared/constants/settings.js';
 import { useAppStore } from '../../app/appStore.js';
 import ControlScheduleEditor from './schedule/ControlScheduleEditor.vue';
@@ -15,7 +17,6 @@ const props = defineProps({
   disabled: Boolean,
   closed: Boolean,
 });
-const limits = { incomingNumber: 200, instructionNumber: 200, title: 500, summary: 20_000, executionMark: 10_000 };
 const app = useAppStore();
 const scheduleEditor = useTemplateRef('scheduleEditor');
 
@@ -73,7 +74,8 @@ defineExpose({ focusSelectedDate: () => scheduleEditor.value?.focusSelectedDate(
         <label class="registry-field"><span>Продлён до</span><input v-model="form.extendedUntil" name="extendedUntil" type="date" :min="form.deadline || undefined" /></label>
       </fieldset>
       <ControlScheduleEditor ref="scheduleEditor" v-model="form.controlSchedule" :control-date="form.controlDate"
-        :deadline="effectiveDeadline(form)" :selected-date="props.selectedCheckpoint" :closed="props.closed" :disabled="props.disabled" />
+        :deadline="effectiveDeadline(form)" :selected-date="props.selectedCheckpoint" :disabled="props.disabled"
+        :closed="props.closed || props.record.status === INSTRUCTION_STATUS.COMPLETED" />
     </div>
   </div>
 </template>

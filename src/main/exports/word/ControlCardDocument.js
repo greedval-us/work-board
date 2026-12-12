@@ -9,6 +9,14 @@ const TABLE_ROW = /<w:tr(?=[\s>])[^>]*>[\s\S]*?<\/w:tr>/g;
 const SLOT = /\{\{([A-Za-z]+)\}\}/g;
 // A figure space reserves the same width as the form's underscore.
 const BLANK_FIELD_SPACE = '\u2007';
+const BLANK_FIELDS = Object.freeze({
+  cardNumber: BLANK_FIELD_SPACE.repeat(8),
+  deadline: BLANK_FIELD_SPACE.repeat(16),
+  numberAndDate: BLANK_FIELD_SPACE.repeat(32),
+  office: BLANK_FIELD_SPACE.repeat(40),
+  source: BLANK_FIELD_SPACE.repeat(40),
+  executorDetails: BLANK_FIELD_SPACE.repeat(48),
+});
 const TEXT_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 
 function wordText(value) {
@@ -23,8 +31,8 @@ function fillSlots(fragment, values) {
   return fragment.replaceAll(SLOT, (_, field) => wordText(values[field] ?? ''));
 }
 
-function numberAndDate(number, date, blankWidth) {
-  return [number, formatDate(date)].filter(Boolean).join(' ') || BLANK_FIELD_SPACE.repeat(blankWidth);
+function numberAndDate(number, date) {
+  return [number, formatDate(date)].filter(Boolean).join(' ') || BLANK_FIELDS.numberAndDate;
 }
 
 function templateValues(fields, recordId) {
@@ -32,14 +40,14 @@ function templateValues(fields, recordId) {
   const executorDetails = [fields.department, fields.executor, phone].filter(Boolean).join(', ');
   return {
     ...fields,
-    cardNumber: recordId == null ? BLANK_FIELD_SPACE.repeat(8) : String(recordId),
-    deadline: formatDate(fields.deadline) || BLANK_FIELD_SPACE.repeat(16),
-    extendedUntil: formatDate(fields.extendedUntil) || BLANK_FIELD_SPACE.repeat(16),
-    office: fields.office || BLANK_FIELD_SPACE.repeat(40),
-    instructionNumber: numberAndDate(fields.instructionNumber, fields.documentDate, 32),
-    incomingNumber: numberAndDate(fields.incomingNumber, fields.incomingDate, 32),
-    source: fields.source || BLANK_FIELD_SPACE.repeat(40),
-    executorDetails: executorDetails || BLANK_FIELD_SPACE.repeat(48),
+    cardNumber: recordId == null ? BLANK_FIELDS.cardNumber : String(recordId),
+    deadline: formatDate(fields.deadline) || BLANK_FIELDS.deadline,
+    extendedUntil: formatDate(fields.extendedUntil) || BLANK_FIELDS.deadline,
+    office: fields.office || BLANK_FIELDS.office,
+    instructionNumber: numberAndDate(fields.instructionNumber, fields.documentDate),
+    incomingNumber: numberAndDate(fields.incomingNumber, fields.incomingDate),
+    source: fields.source || BLANK_FIELDS.source,
+    executorDetails: executorDetails || BLANK_FIELDS.executorDetails,
     removalDate: formatDate(fields.removalDate),
   };
 }

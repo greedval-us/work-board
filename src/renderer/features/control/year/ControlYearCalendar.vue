@@ -1,8 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { ChevronLeft, ChevronRight, RefreshCw, ToggleLeft, ToggleRight } from 'lucide-vue-next';
-import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
-import { daysInMonth } from '../../../../shared/dates.js';
+import { daysInMonth, MAX_YEAR, MIN_YEAR } from '../../../../shared/dates.js';
 import { calendarDate } from '../../../ui/calendarDates.js';
 import { CALENDAR_MONTHS, CALENDAR_WEEKDAYS } from '../../../ui/calendarLabels.js';
 import { groupYearEvents } from './yearOverdue.js';
@@ -14,8 +13,6 @@ const props = defineProps({
   error: { type: String, default: '' },
 });
 const emit = defineEmits(['change-year', 'retry', 'open-record']);
-const minYear = Number(DATE_LIMITS.MIN.slice(0, 4));
-const maxYear = Number(DATE_LIMITS.MAX.slice(0, 4));
 const currentYear = computed(() => Number(props.today.slice(0, 4)));
 const monthPanel = useTemplateRef('monthPanel');
 const tooltip = useTemplateRef('tooltip');
@@ -152,10 +149,10 @@ onBeforeUnmount(() => {
       </button>
       <div class="control-year-navigation" role="group" aria-label="Выбор года">
         <button type="button" class="registry-button" aria-label="Предыдущий год" title="Предыдущий год"
-          :disabled="year <= minYear" @click="emit('change-year', year - 1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
+          :disabled="year <= MIN_YEAR" @click="emit('change-year', year - 1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
         <button type="button" class="registry-button" @click="emit('change-year', currentYear)">Текущий год</button>
         <button type="button" class="registry-button" aria-label="Следующий год" title="Следующий год"
-          :disabled="year >= maxYear" @click="emit('change-year', year + 1)"><ChevronRight :size="16" aria-hidden="true" /></button>
+          :disabled="year >= MAX_YEAR" @click="emit('change-year', year + 1)"><ChevronRight :size="16" aria-hidden="true" /></button>
       </div>
     </header>
     <p v-if="onlyOverdue && !loading && !error && !eventsByDate.size" class="control-year-message" role="status">В выбранном году просроченных контролей нет.</p>

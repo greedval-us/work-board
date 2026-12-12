@@ -1,8 +1,8 @@
 import { DATE_LIMITS, ISO_DATE_PATTERN, LOCAL_MIDDAY_HOUR } from './constants/dates.js';
 import { ValidationError } from './errors.js';
 
-const MIN_YEAR = Number(DATE_LIMITS.MIN.slice(0, 4));
-const MAX_YEAR = Number(DATE_LIMITS.MAX.slice(0, 4));
+export const MIN_YEAR = Number(DATE_LIMITS.MIN.slice(0, 4));
+export const MAX_YEAR = Number(DATE_LIMITS.MAX.slice(0, 4));
 
 export function daysInMonth(year, month) {
   if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;

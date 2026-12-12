@@ -4,6 +4,7 @@ import { Files, CalendarCheck, CalendarDays, ChartNoAxesColumnIncreasing, ChartN
 import { useAppStore } from './appStore.js';
 import AppIcon from '../ui/AppIcon.vue';
 import { navigationGlyphs } from '../ui/navigationGlyphs.js';
+import { APP_NAME } from '../../shared/constants/runtime.js';
 
 defineProps({
   collapsed: { type: Boolean, default: false },
@@ -29,10 +30,10 @@ const visibleNavigation = computed(() => navigation.filter(item => !item.require
 
 <template>
   <aside :id="navigationId" class="sidebar" :class="{ 'sidebar-collapsed': collapsed }" :role="overlay ? 'dialog' : undefined" :aria-modal="overlay || undefined" aria-label="Навигация">
-    <RouterLink to="/" class="brand" aria-label="Work Board — главная" @click="$emit('navigate')">
+    <RouterLink to="/" class="brand" :aria-label="`${APP_NAME} — главная`" @click="$emit('navigate')">
       <AppIcon :size="35" />
       <span class="sidebar-label brand-copy">
-        <span class="brand-title">Work Board</span>
+        <span class="brand-title">{{ APP_NAME }}</span>
         <span class="brand-caption">Контроль исполнения</span>
       </span>
     </RouterLink>

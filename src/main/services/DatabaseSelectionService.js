@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { APP_NAME } from '../../shared/constants/runtime.js';
 import { AppError } from '../errors/AppError.js';
 
 export class DatabaseSelectionService {
@@ -13,7 +14,7 @@ export class DatabaseSelectionService {
     if (this.#selecting) throw new AppError('Выбор базы уже открыт. Завершите его перед повторным действием.');
     this.#selecting = true;
     try {
-      const options = { title: mode === 'create' ? 'Создать базу Work Board' : 'Открыть базу Work Board',
+      const options = { title: mode === 'create' ? `Создать базу ${APP_NAME}` : `Открыть базу ${APP_NAME}`,
         filters: [{ name: 'База данных SQLite', extensions: ['sqlite', 'sqlite3', 'db'] }] };
       let filePath;
       if (mode === 'create') {

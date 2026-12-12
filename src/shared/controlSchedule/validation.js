@@ -3,7 +3,7 @@ import { ValidationError } from '../errors.js';
 import { validateEnum, validateRecord } from '../validation.js';
 import { controlPeriodForDate, isControlPeriodOverridden } from './periods.js';
 import {
-  isScheduledDate, isValidControlDayOfMonth, isValidControlDayOfWeek, isValidControlMonthOfYear, supportsControlDayOfMonth,
+  isValidControlDayOfMonth, isValidControlDayOfWeek, isValidControlMonthOfYear, scheduledDateLookup, supportsControlDayOfMonth,
 } from './recurrence.js';
 
 export const CONTROL_FREQUENCIES = Object.freeze({
@@ -92,17 +92,18 @@ function validateMoves(values, schedule) {
   if (!Array.isArray(values)) throw new ValidationError('Переносы промежуточного контроля: укажите список переносов.');
   const byOrigin = new Map();
   const destinations = new Set();
+  const scheduled = scheduledDateLookup(schedule);
   for (const value of values) {
     const { from, to } = validateRecord(value, 'Перенос промежуточного контроля');
     validateDate(from, 'Исходная дата промежуточного контроля');
     validateDate(to, 'Новая дата промежуточного контроля');
-    if (!isScheduledDate(schedule, from)) throw new ValidationError('Исходная дата отсутствует в графике промежуточного контроля.');
+    if (!scheduled(from)) throw new ValidationError('Исходная дата отсутствует в графике промежуточного контроля.');
     if (byOrigin.has(from) || destinations.has(to)) throw new ValidationError('Переносы промежуточного контроля не могут повторять даты.');
     byOrigin.set(from, to);
     destinations.add(to);
   }
   for (const [from, to] of byOrigin) {
-    if (from !== to && isScheduledDate(schedule, to) && !byOrigin.has(to)) {
+    if (from !== to && scheduled(to) && !byOrigin.has(to)) {
       throw new ValidationError('На выбранную дату уже назначен промежуточный контроль.');
     }
   }

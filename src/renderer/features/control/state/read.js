@@ -11,13 +11,16 @@ export function createControlRead(staleResult) {
     ticket = undefined;
   }
 
-  function run(key, read) {
+  function run(key, read, onStart) {
     if (ticket?.key !== key) {
       channel.invalidate();
       ticket = channel.issue(key);
     }
     const { isCurrent } = ticket;
-    return channel.run(key, () => isCurrent() ? read(isCurrent) : staleResult);
+    const pending = channel.hasPending(key);
+    const result = channel.run(key, () => isCurrent() ? read(isCurrent) : staleResult);
+    if (!pending) onStart?.();
+    return result;
   }
 
   onScopeDispose(() => channel.dispose());

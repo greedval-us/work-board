@@ -38,20 +38,51 @@ test('registry query and results survive route scope disposal without a duplicat
   await nextTick();
   first.createRecord();
   scope.stop();
+  const inactiveReads = calls.length;
   app.touchData();
   await nextTick();
-  await store.ensureLoaded();
-  const before = calls.length;
+  await nextTick();
+  assert.equal(calls.length, inactiveReads);
   const secondScope = effectScope();
   const second = secondScope.run(() => useRegistry(app, service));
   t.after(() => secondScope.stop());
-  await nextTick();
+  await store.ensureLoaded();
   assert.equal(second.selected.value, null);
   assert.equal(second.page.value, 2);
   assert.equal(second.appliedFilters.value.executor, 'Петров');
   assert.deepEqual(second.sort.value, { field: 'deadline', direction: 'asc' });
   assert.equal(second.items.value[0].id, 1);
-  assert.equal(calls.length, before);
+  assert.equal(calls.length, inactiveReads + 1);
+});
+
+test('control stores refresh while in use and defer invalidated reads after their last release', async t => {
+  const { app, calls, store, useStore } = fixture(t);
+  const first = store.acquire();
+  const second = useStore().acquire();
+  await store.ensureLoaded();
+  assert.equal(calls.length, 1);
+  first();
+  first();
+  app.touchData();
+  await nextTick();
+  await nextTick();
+  assert.equal(calls.length, 2);
+  app.touchData();
+  second();
+  await nextTick();
+  await nextTick();
+  assert.equal(calls.length, 2, 'a queued refresh does not outlive its last consumer');
+  app.database = { ready: true, generation: 2 };
+  app.touchData();
+  await nextTick();
+  await nextTick();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(store.items, []);
+  const release = store.acquire();
+  await store.ensureLoaded();
+  release();
+  assert.equal(calls.length, 3);
+  assert.equal(calls.at(-1).generation, 2);
 });
 
 test('only the newest open can select a checkpoint when reads share an instruction', async (t) => {
@@ -130,6 +161,7 @@ test('query A to B to A never reuses the now stale first A flight', async (t) =>
   const { store } = fixture(t, { list: ({ filters }) => filters.executor
     ? Promise.resolve({ items: [record(2)], total: 1 })
     : (++aCalls === 1 ? oldA.promise : newA.promise) });
+  t.after(store.acquire());
   await nextTick();
   store.draftFilters.executor = 'Петров';
   await store.applyFilters();
@@ -150,6 +182,7 @@ test('generation and revision changes in one turn produce one fresh read and hid
     calls.push(request);
     return request.generation === 1 ? old.promise : Promise.resolve({ items: [record(9)], total: 1 });
   } });
+  t.after(store.acquire());
   await nextTick();
   app.database = { ready: true, generation: 2 };
   app.touchData();
@@ -169,6 +202,7 @@ test('mutation revision starts one fresh read even if the old query is still pen
     calls.push(request);
     return calls.length === 1 ? old.promise : Promise.resolve({ items: [record(7)], total: 1 });
   } });
+  t.after(store.acquire());
   assert.equal(await store.saveRecord({ id: 7, data: record(7), generation: 1 }), true);
   await nextTick();
   assert.equal(app.revision, 1);
