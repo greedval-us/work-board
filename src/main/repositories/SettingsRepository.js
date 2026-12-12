@@ -1,17 +1,17 @@
-import { APP_APPEARANCE_STYLES, DEFAULT_SETTINGS } from '../../shared/constants/settings.js';
+import { DEFAULT_SETTINGS } from '../../shared/constants/settings.js';
 import { validateTheme, validateTypography } from '../../shared/settings.js';
+import { startupAppearance } from '../../shared/startupAppearance.js';
 import { ValidationError } from '../../shared/errors.js';
 import { matchingOption } from '../../shared/search.js';
+import { APPEARANCE_KEYS, readSettings } from './settingsQueries.js';
 
 const registryOptionKey = field => `registryOptions.${field}`;
 const EXECUTOR_CONTACTS_KEY = 'executorContacts';
-const APPEARANCE_STYLE_KEY = 'appearanceStyle';
 const TYPOGRAPHY_KEY = 'typography';
 const PLANNING_ENABLED_KEY = 'planningEnabled';
 const OFFICE_KEY = 'office';
-const SETTING_KEYS = ['theme', APPEARANCE_STYLE_KEY, TYPOGRAPHY_KEY, PLANNING_ENABLED_KEY, EXECUTOR_CONTACTS_KEY, OFFICE_KEY,
+const SETTING_KEYS = [...APPEARANCE_KEYS, TYPOGRAPHY_KEY, PLANNING_ENABLED_KEY, EXECUTOR_CONTACTS_KEY, OFFICE_KEY,
   ...Object.keys(DEFAULT_SETTINGS.registryOptions).map(registryOptionKey)];
-const SELECT_SETTINGS = `SELECT key, value FROM app_settings WHERE key IN (${SETTING_KEYS.map(() => '?').join(', ')})`;
 const readPlanningEnabled = value => value === undefined ? DEFAULT_SETTINGS.planningEnabled : value === 'true';
 
 function readTypography(value) {
@@ -47,33 +47,32 @@ export class SettingsRepository {
   constructor(database) { this.database = database; }
 
   get() {
-    const rows = this.database.connection.prepare(SELECT_SETTINGS).all(...SETTING_KEYS);
-    const settings = new Map(rows.map(({ key, value }) => [key, value]));
+    const settings = readSettings(this.database.connection, SETTING_KEYS);
     const registryOptions = Object.fromEntries(Object.entries(DEFAULT_SETTINGS.registryOptions).map(([field, defaults]) => [
-      field, readRegistryOptions(settings.get(registryOptionKey(field)), defaults),
+      field, readRegistryOptions(settings[registryOptionKey(field)], defaults),
     ]));
-    let office = settings.get(OFFICE_KEY) ?? DEFAULT_SETTINGS.office;
+    let office = settings[OFFICE_KEY] ?? DEFAULT_SETTINGS.office;
     if (office) {
       const match = matchingOption(office, registryOptions.office);
       if (match === undefined) registryOptions.office.unshift(office);
       else office = match;
     }
-    const appearanceStyle = settings.get(APPEARANCE_STYLE_KEY);
     return {
-      theme: validateTheme(settings.get('theme') ?? DEFAULT_SETTINGS.theme),
-      appearanceStyle: Object.hasOwn(APP_APPEARANCE_STYLES, appearanceStyle) ? appearanceStyle : DEFAULT_SETTINGS.appearanceStyle,
+      ...startupAppearance(settings),
       registryOptions,
-      typography: readTypography(settings.get(TYPOGRAPHY_KEY)),
-      planningEnabled: readPlanningEnabled(settings.get(PLANNING_ENABLED_KEY)),
-      executorContacts: readExecutorContacts(settings.get(EXECUTOR_CONTACTS_KEY)),
+      typography: readTypography(settings[TYPOGRAPHY_KEY]),
+      planningEnabled: readPlanningEnabled(settings[PLANNING_ENABLED_KEY]),
+      executorContacts: readExecutorContacts(settings[EXECUTOR_CONTACTS_KEY]),
       office,
     };
   }
 
-  saveAppearance({ theme, appearanceStyle, typography }) {
+  saveAppearance({ typography, ...appearance }) {
+    if (appearance.theme !== undefined) validateTheme(appearance.theme);
     return this.database.transaction(() => {
-      if (theme !== undefined) this.#set('theme', theme);
-      if (appearanceStyle !== undefined) this.#set(APPEARANCE_STYLE_KEY, appearanceStyle);
+      for (const key of APPEARANCE_KEYS) {
+        if (appearance[key] !== undefined) this.#set(key, appearance[key]);
+      }
       if (typography !== undefined) this.#set(TYPOGRAPHY_KEY, JSON.stringify(typography));
       return this.get();
     });

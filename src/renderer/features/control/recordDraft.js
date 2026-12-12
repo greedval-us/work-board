@@ -25,3 +25,19 @@ export function snapshotRecord(values) {
   if (values.controlSchedule !== undefined) data.controlSchedule = snapshotControlSchedule(values.controlSchedule);
   return data;
 }
+
+// The editor omits an unchanged schedule. Compare only fields the user touched,
+// so a concurrent change to a different field (e.g. an executor rename) survives.
+export function controlUpdate({ id, generation, original }, values) {
+  if (!original) return { id, generation, data: values };
+  const data = {};
+  const expected = { createdAt: original.createdAt, closedAt: original.closedAt ?? null };
+  for (const [field, value] of Object.entries(values)) {
+    if (value === undefined || value === original[field]) continue;
+    data[field] = value;
+    expected[field] = field === 'controlSchedule'
+      ? snapshotControlSchedule(original.controlSchedule ?? emptyControlSchedule())
+      : original[field];
+  }
+  return { id, generation, data, expected };
+}

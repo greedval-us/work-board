@@ -2,10 +2,13 @@ import { app, dialog, ipcMain, Menu, Notification, powerMonitor, shell, Tray } f
 import { LEGACY_ELECTRON } from '../shared/constants/runtime.js';
 import { appPath } from './runtime/appPaths.js';
 import { createWindow } from './desktop/createWindow.js';
+import { configureDevelopmentProfile } from './desktop/developmentProfile.js';
 import { startDesktopApplication } from './desktop/startDesktopApplication.js';
 import { registerWindowsAppIdentity } from './desktop/windowsIdentity.js';
 import log from './runtime/logger.js';
 
+// The single-instance lock and database restoration both depend on userData.
+configureDevelopmentProfile(app);
 registerWindowsAppIdentity({ app });
 const icon = appPath('build/renderer/icons/app.ico');
 startDesktopApplication({

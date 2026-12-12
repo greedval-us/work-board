@@ -4,6 +4,7 @@ import path from 'node:path';
 import { startupAppearance } from '../../shared/startupAppearance.js';
 import { STARTUP_APPEARANCE_FILE as FILENAME } from '../../shared/constants/runtime.js';
 import { DATABASE_CONFIG } from '../database/databaseConfig.js';
+import { APPEARANCE_KEYS, readSettings } from '../repositories/settingsQueries.js';
 
 export function readCachedAppearance(userData) {
   try {
@@ -32,8 +33,7 @@ export function saveStartupAppearance(userData, appearance) {
 }
 
 export function readDatabaseAppearance(connection) {
-  const rows = connection.prepare("SELECT key, value FROM main.app_settings WHERE key IN ('theme','appearanceStyle')").all();
-  return startupAppearance(Object.fromEntries(rows.map(({ key, value }) => [key, value])));
+  return startupAppearance(readSettings(connection, APPEARANCE_KEYS));
 }
 
 export class StartupAppearanceState {

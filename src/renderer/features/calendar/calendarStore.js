@@ -37,8 +37,13 @@ export function createCalendarStore({ id = 'calendar', getApp = useAppStore, ser
       const requests = createRequestChannel();
       const loading = shallowRef(false);
       const error = shallowRef('');
+      let requestVersion = 0;
       let last;
       async function fetch({ force = false } = {}) {
+        if (app.workspaceLocked) {
+          if (force) last = undefined;
+          return;
+        }
         const selected = selection.value;
         const key = keyFor(selected);
         const ticket = requests.issue(key);
@@ -52,27 +57,43 @@ export function createCalendarStore({ id = 'calendar', getApp = useAppStore, ser
         }
         if (clearOnLoad) clear();
         loading.value = true;
+        const version = requestVersion;
         const matchesSelection = () => ready.value && key === keyFor(selection.value);
         const current = () => ticket.isCurrent() && matchesSelection();
         try {
-          return await requests.run(key, async accepts => {
-            const value = await read(selected, source);
-            // Publish before the pending entry is released, including when a
-            // newer caller returned to this same still-pending selection.
-            if (accepts() && matchesSelection()) { last = { key, value }; apply(value); }
-            return value;
+          const value = await requests.run(key, async accepts => {
+            // A selection change can be reversed while this request is still shared.
+            if (version !== requestVersion) return;
+            const response = await read(selected, source);
+            // Cache before the pending entry is released to avoid a duplicate read.
+            if (accepts() && matchesSelection()) last = { key, value: response };
+            return response;
           });
+          // The current caller may have joined after the shared read completed.
+          if (current()) { last = { key, value }; apply(value); }
+          return value;
         } catch (cause) {
           if (current()) error.value = errorMessage(cause, fallback);
         } finally { if (current()) loading.value = false; }
       }
-      function invalidate() {
+      function cancelPending() {
+        requestVersion++;
         requests.invalidate();
+        loading.value = false;
+      }
+      function invalidate() {
+        cancelPending();
         last = undefined;
         clear();
-        loading.value = false;
         error.value = '';
       }
+      watch(() => app.workspaceLocked, locked => {
+        if (locked) {
+          // An interrupted forced refresh must not fall back to its old cache on unlock.
+          if (loading.value) last = undefined;
+          cancelPending();
+        } else if (consumers > 0) void fetch();
+      }, { flush: 'sync' });
       onScopeDispose(() => requests.dispose());
       return { fetch, invalidate, loading, error };
     }

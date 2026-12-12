@@ -14,8 +14,8 @@ export class PlanningService {
     return this.database.transaction(() => Array.from(rows, row => this.repository.create(row)));
   }
 
-  update({ id, data }) {
-    return this.database.transaction(() => this.repository.update(id, data));
+  update({ id, data, expected }) {
+    return this.database.transaction(() => this.repository.update(id, data, expected));
   }
 
   closeControl({ id }) { return this.database.transaction(() => this.repository.closeControl(id)); }

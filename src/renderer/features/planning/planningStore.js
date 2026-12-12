@@ -1,9 +1,11 @@
 import { PLAN_COLUMNS } from '../../../shared/planning.js';
 import { createControlStore } from '../control/state/createControlStore.js';
+import { controlUpdate } from '../control/recordDraft.js';
 import { planningService } from './PlanningService.js';
 
-function persist(service, { id, values: rows, generation }) {
-  return id ? service.update({ id, data: rows[0], generation }) : service.create({ rows, generation });
+function persist(service, request) {
+  const { id, values: rows, generation } = request;
+  return id ? service.update(controlUpdate(request, rows[0])) : service.create({ rows, generation });
 }
 
 export function createPlanningStore({ app, service = planningService, now, closed = false } = {}) {

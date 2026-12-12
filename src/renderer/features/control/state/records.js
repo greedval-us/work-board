@@ -60,9 +60,9 @@ export function createControlRecords({ app, service, closed, ready, isCurrent, e
     }
   }
 
-  async function saveRecord({ id = null, data: values, generation }) {
+  async function saveRecord({ id = null, data: values, original, generation }) {
     if (!canMutate.value || !isCurrent(generation)) return false;
-    return mutate(generation, saving, () => persist(service, { id, values, generation }), {
+    return mutate(generation, saving, () => persist(service, { id, values, original, generation }), {
       success: id ? 'Изменения сохранены.' : messages.added,
       failure: 'Не удалось сохранить запись. Введённые данные сохранены в форме.',
     });
