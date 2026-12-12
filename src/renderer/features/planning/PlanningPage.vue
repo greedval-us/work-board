@@ -52,9 +52,5 @@ const labels = {
     <template #views>
       <ControlScopeSwitch :closed="closed" closed-label="Закрытые планы" @change="showClosed" />
     </template>
-    <template #after-title="{ item }">
-      <td data-column="planItem"><span class="registry-cell-summary" :title="item.planItem">{{ item.planItem || '—' }}</span></td>
-      <td data-column="activity"><span class="registry-cell-summary" :title="item.activity">{{ item.activity || '—' }}</span></td>
-    </template>
   </ControlWorkspace>
 </template>

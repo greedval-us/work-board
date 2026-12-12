@@ -19,6 +19,26 @@ export function deadlineNotificationHorizon(today) {
   return addCalendarDays(today, URGENCY_WINDOW_DAYS);
 }
 
+function appendControls(items, records, schedules, deadlineKind, checkpointKind, today, horizon) {
+  for (const record of records) {
+    const date = instructionDeadline(record);
+    if (record.status !== INSTRUCTION_STATUS.COMPLETED && date <= horizon) {
+      items.push(notification(deadlineKind, record, date, today));
+    }
+  }
+  for (const record of schedules) {
+    if (record.status === INSTRUCTION_STATUS.COMPLETED) continue;
+    const schedule = record.controlSchedule;
+    const checkpoints = iterateControlCheckpoints(schedule, {
+      from: DATE_LIMITS.MIN, to: horizon, deadline: instructionDeadline(record),
+    });
+    for (const checkpoint of checkpoints) {
+      if (!checkpoint.scheduled || checkpoint.mark.trim()) continue;
+      items.push(notification(checkpointKind, record, checkpoint.date, today, checkpoint.originalDate ?? checkpoint.date));
+    }
+  }
+}
+
 // Derive reminders from current records; receipt state never keeps finished work alive.
 export function buildDeadlineNotifications({ instructions, scheduledInstructions, plans = [], scheduledPlans = [], tasks, today }) {
   validateDate(today);
@@ -28,23 +48,7 @@ export function buildDeadlineNotifications({ instructions, scheduledInstructions
     [instructions, scheduledInstructions, 'instruction', 'checkpoint'],
     [plans, scheduledPlans, 'plan', 'planCheckpoint'],
   ]) {
-    for (const record of records) {
-      const date = instructionDeadline(record);
-      if (record.status !== INSTRUCTION_STATUS.COMPLETED && date <= horizon) {
-        items.push(notification(deadlineKind, record, date, today));
-      }
-    }
-    for (const record of schedules) {
-      if (record.status === INSTRUCTION_STATUS.COMPLETED) continue;
-      const schedule = record.controlSchedule;
-      const checkpoints = iterateControlCheckpoints(schedule, {
-        from: DATE_LIMITS.MIN, to: horizon, deadline: instructionDeadline(record),
-      });
-      for (const checkpoint of checkpoints) {
-        if (!checkpoint.scheduled || checkpoint.mark.trim()) continue;
-        items.push(notification(checkpointKind, record, checkpoint.date, today, checkpoint.originalDate ?? checkpoint.date));
-      }
-    }
+    appendControls(items, records, schedules, deadlineKind, checkpointKind, today, horizon);
   }
   for (const record of tasks) {
     if (!record.completed && record.date <= horizon) {

@@ -17,24 +17,32 @@ export function createControlExport({ app, service, list, currentQuery, isCurren
     return true;
   }
 
+  function canExport(generation, overdue) {
+    if (!isCurrent(generation) || exporting.value || app.databaseSwitching) return false;
+    return overdue || !(list.loading.value || list.listError.value);
+  }
+
+  function reportRequest(reportType, generation) {
+    const request = reportType === REGISTRY_REPORT_TYPE.OVERDUE ? { generation } : currentQuery();
+    if (request && reportType !== REGISTRY_REPORT_TYPE.FULL) request.reportType = reportType;
+    return request;
+  }
+
   async function exportRecords(reportType = REGISTRY_REPORT_TYPE.FULL) {
     const generation = app.database?.generation;
-    if (!isCurrent(generation) || exporting.value || app.databaseSwitching) return false;
     const overdue = reportType === REGISTRY_REPORT_TYPE.OVERDUE;
-    if (!overdue && (list.loading.value || list.listError.value)) return false;
+    if (!canExport(generation, overdue)) return false;
     exporting.value = true;
     exportError.value = '';
     showNotice('');
     try {
-      // A checkpoint filter may need a fresh list after midnight. The overdue report is independent.
+      // A checkpoint filter may need a fresh list after midnight, even in the calendar.
       if (!overdue && !await list.ensureLoaded()) {
-        // The table may be hidden while exporting from the year calendar.
         if (isCurrent(generation)) exportBlockedByList.value = Boolean(list.listError.value);
         return false;
       }
-      const request = overdue ? { generation } : currentQuery();
+      const request = reportRequest(reportType, generation);
       if (!request || !isCurrent(generation) || app.databaseSwitching) return false;
-      if (reportType !== REGISTRY_REPORT_TYPE.FULL) request.reportType = reportType;
       const result = await app.withOperation(() => service.export(request));
       return isCurrent(generation) && publishExport(result);
     } catch (cause) {

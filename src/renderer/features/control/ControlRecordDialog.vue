@@ -127,7 +127,7 @@ defineExpose({ requestClose, enterSurface, leaveSurface });
         <div class="registry-dialog-body" :class="props.bodyClass">
           <p v-if="props.error" :id="errorId" ref="errorElement" class="registry-form-error" role="alert" tabindex="-1">{{ props.error }}</p>
           <p v-if="optionsMissing" class="registry-help registry-options-hint">
-            Добавьте варианты для выпадающих списков в <RouterLink to="/settings">настройках</RouterLink>.
+            Добавьте варианты для выпадающих списков в <RouterLink :to="{ name: 'Settings' }">настройках</RouterLink>.
           </p>
           <slot :disabled="busy || !props.canEdit" :error-id="props.error ? errorId : undefined" />
         </div>

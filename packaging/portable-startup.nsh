@@ -11,7 +11,7 @@ Var startupBarWidth
 Var startupBarHeight
 
 !ifndef WORK_BOARD_APPEARANCE_INI
-  !define WORK_BOARD_APPEARANCE_INI "$APPDATA\Work Board\startup-appearance.ini"
+  !define WORK_BOARD_APPEARANCE_INI "$APPDATA\${WB_APP_NAME}\${WB_APPEARANCE_FILE}"
 !endif
 
 Function ShowWorkBoardSplash
@@ -41,7 +41,7 @@ Function ShowWorkBoardSplash
   System::Call 'user32::GetSystemMetrics(i 1) i .r1'
   IntOp $1 $1 - ${WB_SPLASH_HEIGHT}
   IntOp $1 $1 / 2
-  System::Call 'user32::CreateWindowExW(i 0x08000080, w "STATIC", w "Work Board", i 0x8200000E, i r0, i r1, i ${WB_SPLASH_WIDTH}, i ${WB_SPLASH_HEIGHT}, p 0, p 0, p 0, p 0) p .r2'
+  System::Call 'user32::CreateWindowExW(i 0x08000080, w "STATIC", w "${WB_APP_NAME}", i 0x8200000E, i r0, i r1, i ${WB_SPLASH_WIDTH}, i ${WB_SPLASH_HEIGHT}, p 0, p 0, p 0, p 0) p .r2'
   StrCpy $startupWindow $2
   SendMessage $startupWindow ${STM_SETIMAGE} 0 $startupBitmap
   System::Call 'user32::ShowWindow(p r2, i 4)'

@@ -1,5 +1,5 @@
 <script setup>
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { BookOpen } from 'lucide-vue-next';
 import RegistryOptionGroup from './RegistryOptionGroup.vue';
 import ControlCardOfficeSetting from './ControlCardOfficeSetting.vue';
@@ -17,18 +17,21 @@ const props = defineProps({
   updateOption: { type: Function, required: true },
   removeOption: { type: Function, required: true },
 });
-const registryFields = ['office', 'source', 'documentType'];
-const executorFields = ['department', 'executorPhone', 'executor'];
-const directoryNames = {
+const registryNames = {
   office: 'Участки делопроизводства',
   source: 'Источники документов',
   documentType: 'Виды документов',
+};
+const executorNames = {
   department: 'Подразделения',
   executorPhone: 'Телефоны исполнителей',
   executor: 'Исполнители',
 };
+const directoryNames = { ...registryNames, ...executorNames };
+const directoryCount = Object.keys(directoryNames).length;
 const directory = shallowRef('office');
 const errorField = shallowRef(null);
+const executorDirectory = computed(() => Object.hasOwn(executorNames, directory.value));
 </script>
 
 <template>
@@ -43,27 +46,24 @@ const errorField = shallowRef(null);
         <span>Справочник</span>
         <select v-model="directory" name="registry-directory" :disabled="props.disabled">
           <optgroup label="Документы">
-            <option v-for="field in registryFields" :key="field" :value="field">{{ directoryNames[field] }}</option>
+            <option v-for="(label, field) in registryNames" :key="field" :value="field">{{ label }}</option>
           </optgroup>
           <optgroup label="Исполнители">
-            <option v-for="field in executorFields" :key="field" :value="field">{{ directoryNames[field] }}</option>
+            <option v-for="(label, field) in executorNames" :key="field" :value="field">{{ label }}</option>
           </optgroup>
         </select>
       </label>
-      <div class="registry-options-scroll" role="region" :aria-label="directoryNames[directory]" tabindex="0">
-        <RegistryOptionGroup v-for="field in registryFields" v-show="directory === field" :key="field" :field="field" :options="props.options"
-          :executor-contacts="props.executorContacts" :disabled="props.disabled" :error="errorField === field ? props.error : ''"
-          :add-option="props.addOption" :update-option="props.updateOption" :remove-option="props.removeOption" @operation="errorField = field">
-          <ControlCardOfficeSetting v-if="field === 'office'" :office="props.office" :options="props.options.office"
-            :error="props.officeError" :disabled="props.disabled" :save-office="props.saveOffice" />
-        </RegistryOptionGroup>
-        <section v-show="executorFields.includes(directory)" aria-labelledby="registry-executors-title" aria-describedby="registry-executors-help">
-          <h3 id="registry-executors-title" class="sr-only">Исполнители</h3>
-          <RegistryOptionGroup v-for="field in executorFields" v-show="directory === field" :key="field" :field="field" :options="props.options"
-            :executor-contacts="props.executorContacts" :disabled="props.disabled" :error="errorField === field ? props.error : ''"
-            :add-option="props.addOption" :update-option="props.updateOption" :remove-option="props.removeOption" @operation="errorField = field" />
-          <p id="registry-executors-help">Подразделение и телефон используются в карточке Ф‑21.</p>
-        </section>
+      <div class="registry-options-scroll" role="region" :aria-label="directoryNames[directory]" tabindex="0"
+        :aria-describedby="executorDirectory ? 'registry-executors-help' : undefined">
+        <KeepAlive :max="directoryCount">
+          <RegistryOptionGroup :key="directory" :field="directory" :options="props.options"
+            :executor-contacts="props.executorContacts" :disabled="props.disabled" :error="errorField === directory ? props.error : ''"
+            :add-option="props.addOption" :update-option="props.updateOption" :remove-option="props.removeOption" @operation="errorField = directory">
+            <ControlCardOfficeSetting :office="props.office" :options="props.options.office"
+              :error="props.officeError" :disabled="props.disabled" :save-office="props.saveOffice" />
+          </RegistryOptionGroup>
+        </KeepAlive>
+        <p v-if="executorDirectory" id="registry-executors-help">Подразделение и телефон используются в карточке Ф‑21.</p>
       </div>
     </template>
   </section>

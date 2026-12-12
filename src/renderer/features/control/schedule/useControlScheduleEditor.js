@@ -1,10 +1,11 @@
 import { computed, nextTick, proxyRefs, shallowRef, watch } from 'vue';
 import { moveControlCheckpoint } from '../../../../shared/controlSchedule.js';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
-import { isDate, localDate } from '../../../../shared/dates.js';
+import { isDate } from '../../../../shared/dates.js';
 import { errorMessage } from '../../../infrastructure/errorMessage.js';
-import { removeScheduleMove, setScheduleMark } from './controlScheduleDraft.js';
+import { removeScheduleMove } from './controlScheduleDraft.js';
 import { controlScheduleRows, inControlPeriod as isInControlPeriod, startingMonth } from './controlScheduleView.js';
+import { useCheckpointMarks } from './useCheckpointMarks.js';
 import { useControlScheduleSettings } from './useControlScheduleSettings.js';
 import { useControlSchedulePeriods } from './useControlSchedulePeriods.js';
 
@@ -13,10 +14,8 @@ export function useControlScheduleEditor(schedule, props, section) {
   const openDate = shallowRef(isDate(props.selectedDate) ? props.selectedDate : '');
   const plannedDate = shallowRef(openDate.value);
   const moveError = shallowRef('');
-  const actualDateDrafts = shallowRef({});
-  const editedHistoryDate = shallowRef('');
-  const month = shallowRef(openDate.value ? openDate.value.slice(0, 7) : startingMonth(schedule.value, props));
-  const marksByDate = computed(() => new Map(schedule.value.marks.map(mark => [mark.date, mark])));
+  const { marksByDate, editedHistoryDate, moveDraft, ...marks } = useCheckpointMarks(schedule, props);
+  const month = shallowRef(openDate.value ? openDate.value.slice(0, 7) : startingMonth(schedule.value, props, props.today));
   const plannedDateBounds = computed(() => {
     const min = props.controlDate || DATE_LIMITS.MIN;
     const max = props.deadline || DATE_LIMITS.MAX;
@@ -36,7 +35,7 @@ export function useControlScheduleEditor(schedule, props, section) {
 
   const rows = computed(() => controlScheduleRows(schedule.value, {
     month: month.value, controlDate: props.controlDate, deadline: props.deadline, editedHistoryDate: editedHistoryDate.value, closed: props.closed,
-  }));
+  }, props.today));
 
   function inControlPeriod(date) {
     return isInControlPeriod(date, props);
@@ -63,29 +62,6 @@ export function useControlScheduleEditor(schedule, props, section) {
     editedHistoryDate.value = '';
   }
 
-  function actualDateDraft(row) {
-    const mark = marksByDate.value.get(row.date);
-    return actualDateDrafts.value[row.date] ?? {
-      date: mark?.actualDate ?? (mark ? row.date : localDate()),
-      explicit: Boolean(mark?.actualDate || !mark),
-    };
-  }
-
-  function updateActualDate(row, date) {
-    if (props.disabled) return;
-    actualDateDrafts.value = { ...actualDateDrafts.value, [row.date]: { date, explicit: true } };
-    const mark = marksByDate.value.get(row.date);
-    if (mark?.text) updateMark(row, mark.text);
-  }
-
-  function updateMark(row, text) {
-    if (props.disabled) return;
-    if (!row.scheduled) editedHistoryDate.value = row.date;
-    const draft = actualDateDraft(row);
-    actualDateDrafts.value = { ...actualDateDrafts.value, [row.date]: draft };
-    schedule.value = setScheduleMark(schedule.value, row.date, text, draft.explicit ? draft.date : undefined);
-  }
-
   function updatePlannedDate(date) {
     if (props.disabled) return;
     plannedDate.value = date;
@@ -96,13 +72,7 @@ export function useControlScheduleEditor(schedule, props, section) {
     if (props.disabled || !row.movable || date === row.date) return;
     try {
       const updated = moveControlCheckpoint(schedule.value, row.date, date, { controlDate: props.controlDate, deadline: props.deadline });
-      const drafts = { ...actualDateDrafts.value };
-      if (drafts[row.date]) {
-        const actualDate = updated.marks.find(mark => mark.date === date)?.actualDate;
-        drafts[date] = actualDate ? { date: actualDate, explicit: true } : drafts[row.date];
-        delete drafts[row.date];
-      }
-      actualDateDrafts.value = drafts;
+      moveDraft(row.date, date, updated);
       schedule.value = updated;
       showMonth(date.slice(0, 7));
       openDate.value = date;
@@ -149,7 +119,7 @@ export function useControlScheduleEditor(schedule, props, section) {
     settings: proxyRefs(settings),
     periods: proxyRefs(periods),
     preview: proxyRefs({ visible: showPreview, month, rows, openDate, showMonth, selectMonth, toggleMark }),
-    marks: proxyRefs({ byDate: marksByDate, actualDateDraft, updateActualDate, updateMark }),
+    marks: proxyRefs({ byDate: marksByDate, ...marks }),
     moves: proxyRefs({ plannedDate, plannedDateBounds, error: moveError, inControlPeriod, updatePlannedDate, moveCheckpoint, cancelMove }),
     focusSelectedDate,
   };

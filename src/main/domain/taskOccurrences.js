@@ -89,7 +89,7 @@ function latestUnmovedTaskDate(task, through, movedOrigins, previousCandidate) {
   return undefined;
 }
 
-function selectSeriesOccurrence(task, moves, day, preferUpcoming) {
+function nearestMoves(moves, day) {
   const movedOrigins = new Set();
   let upcomingMove;
   let previousMove;
@@ -99,7 +99,11 @@ function selectSeriesOccurrence(task, moves, day, preferUpcoming) {
       if (!upcomingMove || move.date < upcomingMove.date) upcomingMove = move;
     } else if (!previousMove || move.date > previousMove.date) previousMove = move;
   }
+  return { movedOrigins, upcomingMove, previousMove };
+}
 
+function selectSeriesOccurrence(task, moves, day, preferUpcoming) {
+  const { movedOrigins, upcomingMove, previousMove } = nearestMoves(moves, day);
   if (preferUpcoming) {
     for (const date of taskOccurrenceDates(task, { from: day, to: upcomingMove?.date ?? DATE_LIMITS.MAX })) {
       if (!movedOrigins.has(date)) return { date, originalDate: date };

@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { APP_APPEARANCE_STYLES } from '../../src/shared/constants/settings.js';
+import { APP_NAME, STARTUP_APPEARANCE_FILE } from '../../src/shared/constants/runtime.js';
 
 export async function preparePortableSplash(directory) {
   const { width, height, variants } = JSON.parse(await readFile(path.join(directory, 'layout.json'), 'utf8'));
   const styles = Object.keys(APP_APPEARANCE_STYLES);
   const folder = directory.replaceAll('$', () => '$$').replaceAll('"', '$\\"');
   const lines = [`!define WB_SPLASH_WIDTH ${width}`, `!define WB_SPLASH_HEIGHT ${height}`,
+    `!define WB_APP_NAME "${APP_NAME}"`, `!define WB_APPEARANCE_FILE "${STARTUP_APPEARANCE_FILE}"`,
     '!macro ExtractWorkBoardSplash'];
   function assets(style, mode) {
     const key = `${style}-${mode}`;

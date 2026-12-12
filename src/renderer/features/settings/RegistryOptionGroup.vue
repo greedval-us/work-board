@@ -1,9 +1,9 @@
 <script setup>
-import { computed, nextTick, reactive, shallowRef, watch } from 'vue';
+import { nextTick, shallowRef } from 'vue';
 import { Pencil, Trash2 } from 'lucide-vue-next';
 import ExecutorContactFields from './ExecutorContactFields.vue';
-import { CONTROL_CARD_OPTION_LABELS, REGISTRY_OPTION_LABELS, REGISTRY_OPTION_LIMITS } from '../../../shared/constants/settings.js';
-import { executorContactFor } from '../../../shared/controlCard.js';
+import { REGISTRY_OPTION_LABELS, REGISTRY_OPTION_LIMITS } from '../../../shared/constants/settings.js';
+import { useRegistryOptionDrafts } from './useRegistryOptionDrafts.js';
 
 const props = defineProps({
   field: { type: String, required: true },
@@ -16,34 +16,8 @@ const props = defineProps({
   removeOption: { type: Function, required: true },
 });
 const emit = defineEmits(['operation']);
-const newValue = shallowRef('');
-const edits = reactive(new Map());
 const errorOption = shallowRef(null);
-const contactFields = Object.keys(CONTROL_CARD_OPTION_LABELS);
-const addContact = reactive(executorContactFor(''));
-const isExecutor = computed(() => props.field === 'executor');
-const executorDetails = computed(() => new Map(props.executorContacts.map(({ executor, department, executorPhone }) => [
-  executor, [department, executorPhone].filter(Boolean).join(' · '),
-])));
-
-watch([() => props.options, () => props.executorContacts], ([options, contacts], [, previousContacts]) => {
-  if (!isExecutor.value) return;
-  for (const field of contactFields) {
-    if (addContact[field] && !options[field].includes(addContact[field])) addContact[field] = '';
-  }
-  for (const [executor, draft] of edits) {
-    if (!options.executor.includes(executor)) {
-      edits.delete(executor);
-      continue;
-    }
-    const previous = executorContactFor(executor, previousContacts, options.executor);
-    const saved = executorContactFor(executor, contacts, options.executor);
-    for (const field of contactFields) {
-      const selected = draft.contact[field];
-      if (selected === previous[field] || (selected && !options[field].includes(selected))) draft.contact[field] = saved[field];
-    }
-  }
-});
+const { newValue, edits, addContact, isExecutor, executorDetails, resetNew, startEdit, canSave } = useRegistryOptionDrafts(props);
 
 async function add(event) {
   const value = newValue.value.trim();
@@ -52,10 +26,7 @@ async function add(event) {
   emit('operation');
   errorOption.value = '';
   const contact = isExecutor.value ? { ...addContact } : undefined;
-  if (await props.addOption(props.field, value, contact)) {
-    newValue.value = '';
-    if (contact) Object.assign(addContact, executorContactFor(''));
-  }
+  if (await props.addOption(props.field, value, contact)) resetNew();
   await nextTick();
   if (form.isConnected && (document.activeElement === document.body || form.contains(document.activeElement))) {
     form.elements.namedItem('value')?.focus({ preventScroll: true });
@@ -64,9 +35,7 @@ async function add(event) {
 
 async function edit(option, event) {
   const row = event.currentTarget.closest('li');
-  const draft = { value: option };
-  if (isExecutor.value) draft.contact = executorContactFor(option, props.executorContacts, props.options.executor);
-  edits.set(option, draft);
+  startEdit(option);
   await nextTick();
   const input = row.querySelector('input');
   input?.focus();
@@ -102,16 +71,6 @@ async function changeOption(option, event, operation) {
   (nextRow?.querySelector('input, button') ?? group.querySelector('input'))?.focus();
 }
 
-function canSave(option) {
-  const draft = edits.get(option);
-  const value = draft.value.trim();
-  if (!value) return false;
-  if (value !== option) return true;
-  if (!isExecutor.value) return false;
-  const saved = executorContactFor(option, props.executorContacts, props.options.executor);
-  return contactFields.some(field => draft.contact[field] !== saved[field]);
-}
-
 function save(option, event) {
   if (!canSave(option)) return;
   const draft = edits.get(option);
@@ -127,7 +86,6 @@ function remove(option, event) {
 <template>
   <div class="registry-option-group" :class="{ 'registry-office-group': field === 'office', 'registry-executor-group': isExecutor }">
     <div v-if="field === 'office'" class="registry-default-office"><slot /></div>
-    <slot v-else />
     <form :data-registry-option="field" @submit.prevent="add">
       <label>
         <span>{{ field === 'office' ? 'Новый участок' : REGISTRY_OPTION_LABELS[field] }}</span>

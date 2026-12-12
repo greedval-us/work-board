@@ -1,7 +1,6 @@
 import { isPlanNotification, notificationKey, parseNotificationOccurrence } from '../../shared/notificationReference.js';
 
-export function mergeNotificationReceipts({ today, planningEnabled, items: candidates }, previous, { items, read, popup }) {
-  const requested = new Set(items.map(notificationKey));
+function preservedReceipts(previous, today, planningEnabled) {
   // A hidden plan can reappear on the same day with its existing receipts.
   const receipts = new Map();
   if (!planningEnabled) {
@@ -11,6 +10,12 @@ export function mergeNotificationReceipts({ today, planningEnabled, items: candi
       }
     }
   }
+  return receipts;
+}
+
+export function mergeNotificationReceipts({ today, planningEnabled, items: candidates }, previous, { items, read, popup }) {
+  const requested = new Set(items.map(notificationKey));
+  const receipts = preservedReceipts(previous, today, planningEnabled);
   let matched = false;
   let newlyShown = false;
   for (const item of candidates) {

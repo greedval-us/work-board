@@ -64,6 +64,20 @@ test('pointer and keyboard resizing persists across remounts, keeps layouts sepa
   assert.equal(table.style.width, '');
 });
 
+test('a renamed header retains stored widths for the whole layout when it keeps the old width key', () => {
+  const { headers: [title, date], mount, unmount } = fixture();
+  date.dataset.column = 'nextCheckpoint';
+  mount('control');
+  title.handle.fire('keydown', { key: 'ArrowRight' });
+  date.handle.fire('keydown', { key: 'ArrowLeft' });
+  unmount();
+  date.dataset = { column: 'closedAt', widthKey: 'nextCheckpoint' };
+  mount('control');
+  assert.equal(title.style.width, '108px');
+  assert.equal(date.style.width, '92px');
+  unmount();
+});
+
 test('cancelling a pointer drag restores the existing width, and hidden columns reserve no space', () => {
   const { table, headers: [title, deadline], mount, resize } = fixture();
   mount('analytics');

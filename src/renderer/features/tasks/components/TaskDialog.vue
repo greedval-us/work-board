@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
+import { useTemplateRef } from 'vue';
 import { Trash2, X } from 'lucide-vue-next';
 import { TASK_PRIORITIES } from '../../../../shared/registry.js';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
@@ -10,7 +10,7 @@ import TaskRecurrenceEditor from './TaskRecurrenceEditor.vue';
 import { useTaskEditor } from '../useTaskEditor.js';
 import '../taskControls.css';
 import '../taskEditor.css';
-import { createDialogMotion } from '../../../ui/dialogMotion.js';
+import { useTaskDialogClose } from '../useTaskDialogClose.js';
 
 const props = defineProps({
   task: { type: Object, default: null }, date: { type: String, required: true },
@@ -20,128 +20,12 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 const { draft, recurring, occurrenceDate, firstOccurrence, completionDate, occurrenceCompleted, occurrenceAvailable,
   movableOccurrence, dirty, busy, error, save, remove, moveOccurrence } = useTaskEditor(props);
-const dialog = useTemplateRef('dialog');
-const confirmation = useTemplateRef('confirmation');
 const form = useTemplateRef('form');
-const errorRegion = useTemplateRef('errorRegion');
-const closing = shallowRef(false);
-const confirmationClosing = computed(() => Boolean(confirmation.value?.closing));
-const actionPending = shallowRef(false);
-const fieldsDisabled = computed(() => busy.value || closing.value || confirmationClosing.value);
-const interactionBusy = computed(() => fieldsDisabled.value || actionPending.value);
-const dialogMotion = createDialogMotion(() => dialog.value);
-let pendingClose;
-let resolveClose;
-let finishingClose;
-let disposed = false;
-
-function settleClose(value) {
-  resolveClose?.(value);
-  resolveClose = undefined;
-  pendingClose = undefined;
-}
-
-function finishClose(operationFinished = false, nextDate) {
-  if (finishingClose) return finishingClose;
-  if (disposed || busy.value || confirmationClosing.value || (actionPending.value && operationFinished !== true)) return Promise.resolve(false);
-  closing.value = true;
-  finishingClose = (async () => {
-    const results = await Promise.all([confirmation.value.close(), dialogMotion.close()]);
-    if (disposed || results.some((closed) => !closed)) {
-      settleClose(false);
-      return false;
-    }
-    settleClose(true);
-    emit('close', nextDate);
-    return true;
-  })().finally(() => { closing.value = false; finishingClose = undefined; });
-  return finishingClose;
-}
-
-async function cancelConfirmation() {
-  if (interactionBusy.value) return false;
-  const closed = await confirmation.value.close();
-  if (!disposed) settleClose(false);
-  return closed;
-}
-
-function requestClose() {
-  if (finishingClose) return finishingClose;
-  if (pendingClose) return pendingClose;
-  if (interactionBusy.value || disposed) return Promise.resolve(false);
-  if (!dirty.value) return finishClose();
-  pendingClose = new Promise((resolve) => { resolveClose = resolve; });
-  void confirmation.value.open('unsaved');
-  return pendingClose;
-}
-
-async function saveAndClose() {
-  if (interactionBusy.value || disposed) return false;
-  actionPending.value = true;
-  try {
-    if (!await confirmation.value.close() || disposed) {
-      settleClose(false);
-      return false;
-    }
-    await nextTick();
-    if (disposed) return false;
-    if (!form.value.reportValidity()) {
-      settleClose(false);
-      return false;
-    }
-    if (await save()) return await finishClose(true);
-    if (!disposed) {
-      settleClose(false);
-      await nextTick();
-      errorRegion.value?.focus();
-    }
-    return false;
-  } finally { actionPending.value = false; }
-}
-
-async function moveAndClose(destination) {
-  if (interactionBusy.value || disposed) return false;
-  actionPending.value = true;
-  try {
-    if (await moveOccurrence(destination)) return await finishClose(true, destination);
-    if (!disposed) {
-      await nextTick();
-      errorRegion.value?.focus();
-    }
-    return false;
-  } finally { actionPending.value = false; }
-}
-
-function confirmDelete() {
-  if (interactionBusy.value || disposed) return;
-  void confirmation.value.open('delete');
-}
-
-async function deleteAndClose() {
-  if (interactionBusy.value || disposed) return false;
-  actionPending.value = true;
-  try {
-    if (await remove()) return await finishClose(true);
-    if (disposed || !await confirmation.value.close()) return false;
-    await nextTick();
-    errorRegion.value?.focus();
-    return false;
-  } finally { actionPending.value = false; }
-}
-
-function beforeUnload(event) {
-  if (dirty.value) { event.preventDefault(); event.returnValue = ''; }
-}
-
-onMounted(() => {
-  void dialogMotion.open();
-  globalThis.window?.addEventListener('beforeunload', beforeUnload);
-});
-onBeforeUnmount(() => {
-  disposed = true;
-  dialogMotion.dispose();
-  settleClose(false);
-  globalThis.window?.removeEventListener('beforeunload', beforeUnload);
+const { fieldsDisabled, interactionBusy, requestClose, cancelConfirmation, discard,
+  saveAndClose, moveAndClose, confirmDelete, deleteAndClose } = useTaskDialogClose({
+  dirty, busy, save, remove, moveOccurrence,
+  validate: () => form.value.reportValidity(),
+  onClose: nextDate => emit('close', nextDate),
 });
 defineExpose({ requestClose });
 </script>
@@ -189,6 +73,6 @@ defineExpose({ requestClose });
     </form>
   </dialog>
   <TaskConfirmationDialog ref="confirmation" :title="draft.title" :series="Boolean(task?.recurrence?.frequency)"
-    :busy="busy" :disabled="interactionBusy" @cancel="cancelConfirmation" @discard="finishClose()"
+    :busy="busy" :disabled="interactionBusy" @cancel="cancelConfirmation" @discard="discard"
     @save="saveAndClose" @remove="deleteAndClose" />
 </template>

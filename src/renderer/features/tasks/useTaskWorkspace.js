@@ -8,6 +8,8 @@ import { taskService } from './TaskService.js';
 import { useTaskActions } from './taskStore.js';
 import { useTaskDialogSession } from './useTaskDialogSession.js';
 
+const EMPTY_PAGE = { items: [], total: 0, page: 1, pageCount: 1, hasSeries: false };
+
 export function useTaskWorkspace({
   app = useAppStore(), taskStore, service = taskService,
   now = () => new Date(), trackDate = true, registerRouteLeave,
@@ -17,8 +19,13 @@ export function useTaskWorkspace({
   const generation = computed(() => app.database?.generation);
   const today = shallowRef(localDate(now()));
   const month = shallowRef('');
-  const query = computed(() => month.value ? { month: month.value } : { agendaDate: today.value });
-  const tasks = shallowRef([]);
+  const status = shallowRef('all');
+  const query = computed(() => ({
+    status: status.value, ...(month.value ? { month: month.value } : { agendaDate: today.value }),
+  }));
+  const result = shallowRef(EMPTY_PAGE);
+  let requestedPage = EMPTY_PAGE.page;
+  const tasks = computed(() => result.value.items);
   const loading = shallowRef(false);
   const error = shallowRef('');
   const requests = createRequestChannel();
@@ -29,25 +36,34 @@ export function useTaskWorkspace({
   });
 
   function canUseDatabase() { return ready.value && !app.databaseSwitching; }
-  function requestKey() { return JSON.stringify([generation.value, app.revision, query.value]); }
+  function requestKey(page) { return JSON.stringify([generation.value, app.revision, query.value, page]); }
+  function refresh() { return loadPage(requestedPage); }
 
-  async function refresh() {
+  async function loadPage(page) {
     if (!canUseDatabase()) return;
-    const payload = { generation: generation.value, ...query.value };
-    const key = requestKey();
+    requestedPage = page;
+    const payload = { generation: generation.value, ...query.value, page };
+    const key = requestKey(page);
     const ticket = requests.issue(key);
-    const matches = () => canUseDatabase() && key === requestKey();
+    const matches = () => canUseDatabase() && key === requestKey(page);
     const current = () => ticket.isCurrent() && matches();
     loading.value = true;
     error.value = '';
     try {
       return await requests.run(key, async accepts => {
-        const rows = await service.listTasks(payload);
-        if (accepts() && matches()) tasks.value = rows;
-        return rows;
+        const response = await service.listTasks(payload);
+        if (accepts() && matches()) {
+          requestedPage = response.page;
+          result.value = response;
+        }
+        return response;
       });
     } catch (cause) {
-      if (current()) error.value = errorMessage(cause, 'Не удалось загрузить задачи.');
+      if (current()) {
+        // A row supplies the whole editor draft, so a failed reload must retire old rows.
+        result.value = { ...EMPTY_PAGE, page };
+        error.value = errorMessage(cause, 'Не удалось загрузить задачи.');
+      }
     } finally {
       if (current()) loading.value = false;
     }
@@ -55,7 +71,8 @@ export function useTaskWorkspace({
 
   function resetList() {
     requests.invalidate();
-    tasks.value = [];
+    requestedPage = EMPTY_PAGE.page;
+    result.value = EMPTY_PAGE;
     loading.value = false;
     error.value = '';
   }
@@ -71,7 +88,7 @@ export function useTaskWorkspace({
   useDayClock(date => { today.value = localDate(date); }, { now, trackDate });
 
   return {
-    ...taskActions, ready, generation, tasks, loading, error, today, month, editing, editor,
-    refresh, newTask, editTask, closeTask,
+    ...taskActions, ready, generation, tasks, loading, error, today, month, status, result, editing, editor,
+    refresh, loadPage, newTask, editTask, closeTask,
   };
 }

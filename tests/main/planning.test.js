@@ -126,6 +126,49 @@ test('ordinary plan pages compute display checkpoints only for their own group m
   assert.deepEqual(computed.sort(), ['2026-11-01', '2026-11-03']);
 });
 
+test('overdue pages and exports compute each candidate once, including when sorting by checkpoint', t => {
+  const { database: { connection }, repository, instructions } = fixture(t);
+  const register = connection.function.bind(connection);
+  let calls = 0;
+  t.mock.method(connection, 'function', (name, options, fn) => {
+    if (name !== 'next_instruction_checkpoint') return register(name, options, fn);
+    return register(name, options, (schedule, deadline) => {
+      calls++;
+      return fn(schedule, deadline);
+    });
+  });
+  const request = {
+    today: '2026-11-15', filters: { checkpoint: 'overdue', executor: 'иван' },
+    sort: { field: 'nextCheckpoint', direction: 'asc' }, limit: 1,
+  };
+  for (const records of [instructions, repository]) {
+    const create = (number, date, extra) => records.create(row(number, '', {
+      controlSchedule: { frequency: 'custom', customDates: [date] }, ...extra,
+    }));
+    const first = create('А', '2026-11-01');
+    const second = create('Б', '2026-11-02');
+    const last = create('а', '2026-11-03');
+    create('В', request.today);
+    create('Г', '2026-11-01', { status: 'completed' });
+    create('Д', '2026-11-01', { executor: 'Петров' });
+    records.create(row('Е', ''));
+    const grouped = records === repository;
+    calls = 0;
+    const page = records.list(request);
+    assert.equal(calls, 4);
+    assert.equal(page.total, grouped ? 2 : 3);
+    assert.deepEqual(page.items.map(item => item.id), grouped ? [first.id, last.id] : [first.id]);
+    assert.equal(page.items[0].nextCheckpoint, '2026-11-01');
+    calls = 0;
+    assert.deepEqual(records.all(request).map(item => item.id),
+      grouped ? [first.id, last.id, second.id] : [first.id, second.id, last.id]);
+    assert.equal(calls, 4);
+    calls = 0;
+    assert.deepEqual(records.list({ ...request, offset: 3 }), { total: page.total, items: [], documentTypes: [] });
+    assert.equal(calls, 4);
+  }
+});
+
 test('computed sorts rank whole plan groups and apply checkpoint filters before grouping', t => {
   const { plans, repository } = fixture(t);
   const today = '2026-11-15';

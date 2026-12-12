@@ -9,7 +9,7 @@ const Backend = usesBuiltinSqlite
 // Keep the existing synchronous database contract on Electron 22 / Node 16.
 export const DatabaseSync = usesBuiltinSqlite ? Backend : class DatabaseSync extends Backend {
   constructor(filename, { readOnly = false, ...options } = {}) {
-    super(filename, { ...options, readonly: readOnly });
+    super(filename, { timeout: 0, ...options, readonly: readOnly });
   }
 };
 

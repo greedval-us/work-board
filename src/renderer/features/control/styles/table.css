@@ -23,7 +23,7 @@
 .registry-table th[data-column='controlDate'], .registry-table th[data-column='deadline'] { --registry-column-width: 7%; }
 .registry-table th[data-column='incomingNumber'] { --registry-column-width: 5.5%; }
 .registry-table th[data-column='instructionNumber'], .registry-table th[data-column='title'],
-.registry-table th[data-column='nextCheckpoint'] { --registry-column-width: 9%; }
+.registry-table th:is([data-column='nextCheckpoint'], [data-column='closedAt']) { --registry-column-width: 9%; }
 .registry-table th[data-column='executor'] { --registry-column-width: 8%; }
 .registry-table th[data-column='documentType'], .registry-table th[data-column='summary'],
 .registry-table th[data-column='controlFrequency'] { --registry-column-width: 7.5%; }

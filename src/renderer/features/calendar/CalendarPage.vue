@@ -45,7 +45,7 @@ onBeforeRouteUpdate(taskNavigation.guardRouteUpdate);
       <span class="empty-icon"><CalendarDays :size="36" aria-hidden="true" /></span>
       <h2>Выберите базу данных</h2>
       <p>{{ app.database?.message || 'Создайте новую базу или откройте существующую, чтобы видеть сроки и сохранять задачи.' }}</p>
-      <RouterLink class="calendar-button calendar-button-primary" to="/settings">Открыть настройки</RouterLink>
+      <RouterLink class="calendar-button calendar-button-primary" :to="{ name: 'Settings' }">Открыть настройки</RouterLink>
     </div>
 
     <template v-else>

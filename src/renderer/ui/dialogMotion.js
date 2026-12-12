@@ -24,7 +24,8 @@ export function createDialogMotion(getElement, options = {}) {
     const element = getElement();
     if (disposed || !element) return Promise.resolve(false);
     if (phase === nextPhase && pending) return pending;
-    if (!animation && ((nextPhase === 'entering' && element.open) || (nextPhase === 'leaving' && !element.open))) return Promise.resolve(true);
+    const entering = nextPhase === 'entering';
+    if (!animation && entering === element.open) return Promise.resolve(true);
 
     const current = animation ? readStyle(element) : null;
     const from = current ? { opacity: current.opacity, transform: current.transform } : null;
@@ -32,7 +33,7 @@ export function createDialogMotion(getElement, options = {}) {
     animation?.cancel();
     animation = undefined;
     phase = nextPhase;
-    if (nextPhase === 'entering' && !element.open) element.showModal();
+    if (entering && !element.open) element.showModal();
     element.dataset.motionState = nextPhase;
 
     function finish() {
@@ -46,7 +47,7 @@ export function createDialogMotion(getElement, options = {}) {
     }
 
     if (media?.matches || typeof element.animate !== 'function') return Promise.resolve(finish());
-    const effect = animate(element, from, nextPhase === 'entering');
+    const effect = animate(element, from, entering);
     animation = effect;
     pending = (async () => {
       try { await effect.finished; }

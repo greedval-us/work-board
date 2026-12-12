@@ -5,6 +5,8 @@ import { migrate } from '../../src/main/database/migrations.js';
 import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
 import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 import { CalendarService } from '../../src/main/services/CalendarService.js';
+import { calendarService } from '../../src/renderer/features/calendar/CalendarService.js';
+import { transportFixture } from '../helpers/desktopTransport.js';
 
 function fixture(t) {
   const connection = new DatabaseSync(':memory:');
@@ -65,6 +67,36 @@ test('archived calendars show archived deadlines and recorded history, including
   disablePlanning();
   assert.deepEqual(events(2024), []);
   assert.deepEqual(calendar.year({ section: 'plans', year: 2024, closed: false }), { events: [] });
+});
+
+test('the annual IPC adapter sends plan text once and restores the public events for every day', async t => {
+  const { calendar, plans, create, disablePlanning } = fixture(t);
+  const activity = 'Мероприятие для проверки размера сообщения';
+  const plan = create(plans, { activity, controlDate: '2024-01-01', deadline: '2024-12-31', status: 'completed',
+    controlSchedule: { frequency: 'daily', firstDate: '2024-01-01', marks: [{ date: '2024-02-29', text: 'Личная отметка' }] } });
+  const previous = globalThis.window;
+  t.after(() => { globalThis.window = previous; });
+  let payload;
+  globalThis.window = { desktopAPI: transportFixture({ calendar: { year(request) {
+    assert.equal(request.generation, 7);
+    payload = structuredClone(calendar.year(request));
+    return payload;
+  } } }) };
+  const request = { section: 'plans', year: 2024, closed: false, generation: 7 };
+  const result = await calendarService.year(request);
+  const serialized = JSON.stringify(payload);
+  assert.equal(serialized.split(activity).length - 1, 1);
+  assert.ok(!serialized.includes('Личная отметка'));
+  assert.equal(result.events.length, 367);
+  assert.deepEqual(result, calendar.year(request));
+  assert.deepEqual(result.events.slice(-2).map(event => event.kind), ['deadline', 'checkpoint']);
+  assert.equal(result.events.find(event => event.date === '2024-02-29').completed, true);
+  assert.ok(result.events[0].recordCompleted);
+  plans.closeControl(plan.id);
+  const archived = { ...request, closed: true };
+  assert.deepEqual(await calendarService.year(archived), calendar.year(archived));
+  disablePlanning();
+  assert.deepEqual(await calendarService.year(archived), { events: [] });
 });
 
 test('annual calendar validates its scope and includes the endpoints of the supported date range', t => {

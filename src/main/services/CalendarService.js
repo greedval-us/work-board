@@ -2,7 +2,9 @@ import { daysInMonth, instructionDeadline, validateDate, ValidationError } from 
 import { ISO_MONTH_PATTERN } from '../../shared/constants/dates.js';
 import { MAX_YEAR, MIN_YEAR } from '../../shared/dates.js';
 import { INSTRUCTION_STATUS } from '../../shared/constants/registry.js';
+import { ENTITY_TYPES } from '../../shared/constants/entities.js';
 import { iterateControlCheckpoints } from '../../shared/controlSchedule.js';
+import { expandYearCalendar } from '../../shared/yearCalendar.js';
 
 const registryCounts = { open: 'controls', completed: 'completedControls', checks: 'checkpoints',
   marked: 'completedCheckpoints', inactive: 'inactiveCheckpoints' };
@@ -40,6 +42,35 @@ function countControls(byDate, repository, from, to, counts) {
   }
 }
 
+function yearRange({ section, year, closed }) {
+  if (section !== ENTITY_TYPES.INSTRUCTIONS && section !== ENTITY_TYPES.PLANS) throw new ValidationError('Выберите раздел контроля.');
+  if (typeof closed !== 'boolean') throw new ValidationError('Выберите активный или закрытый контроль.');
+  if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR) {
+    throw new ValidationError(`Выберите год от ${MIN_YEAR} до ${MAX_YEAR}.`);
+  }
+  const prefix = String(year).padStart(4, '0');
+  return { from: `${prefix}-01-01`, to: `${prefix}-12-31`, closed };
+}
+
+function yearRecords(rows, { from, to, closed }) {
+  const records = [];
+  for (const { deadline, status, controlSchedule, ...record } of rows) {
+    const due = deadline >= from && deadline <= to ? deadline : '';
+    const pendingDates = [];
+    const markedDates = [];
+    if (controlSchedule) {
+      const schedule = JSON.parse(controlSchedule);
+      const visible = closed ? { marks: schedule.marks } : schedule;
+      for (const { date, mark } of iterateControlCheckpoints(visible, { from, to, deadline })) {
+        (mark ? markedDates : pendingDates).push(date);
+      }
+    }
+    if (!due && !pendingDates.length && !markedDates.length) continue;
+    records.push({ record, deadline: due, recordCompleted: status === INSTRUCTION_STATUS.COMPLETED, pendingDates, markedDates });
+  }
+  return records;
+}
+
 export class CalendarService {
   constructor(instructions, tasks, { plans, isPlanningEnabled = () => false } = {}) {
     this.instructions = instructions;
@@ -49,33 +80,12 @@ export class CalendarService {
   }
 
   year(request) {
-    const { section, year, closed } = request ?? {};
-    if (section !== 'instructions' && section !== 'plans') throw new ValidationError('Выберите раздел контроля.');
-    if (typeof closed !== 'boolean') throw new ValidationError('Выберите активный или закрытый контроль.');
-    if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR) {
-      throw new ValidationError(`Выберите год от ${MIN_YEAR} до ${MAX_YEAR}.`);
-    }
-    if (section === 'plans' && !this.isPlanningEnabled()) return { events: [] };
-
-    const prefix = String(year).padStart(4, '0');
-    const from = `${prefix}-01-01`;
-    const to = `${prefix}-12-31`;
-    const repository = section === 'plans' ? this.plans : this.instructions;
-    const events = [];
-    for (const { deadline, status, controlSchedule, ...record } of repository.calendarRecords({ from, to, closed })) {
-      if (deadline >= from && deadline <= to) {
-        events.push({ ...record, date: deadline, kind: 'deadline', completed: closed || status === INSTRUCTION_STATUS.COMPLETED });
-      }
-      if (!controlSchedule) continue;
-      const schedule = JSON.parse(controlSchedule);
-      const visible = closed ? { marks: schedule.marks } : schedule;
-      for (const checkpoint of iterateControlCheckpoints(visible, { from, to, deadline })) {
-        events.push({ ...record, date: checkpoint.date, kind: 'checkpoint', completed: Boolean(checkpoint.mark),
-          ...(status === INSTRUCTION_STATUS.COMPLETED ? { recordCompleted: true } : {}) });
-      }
-    }
-    events.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-    return { events };
+    const range = yearRange(request ?? {});
+    const planning = request.section === ENTITY_TYPES.PLANS;
+    const repository = planning ? this.plans : this.instructions;
+    const rows = planning && !this.isPlanningEnabled() ? [] : repository.calendarRecords(range);
+    const result = { closed: range.closed, records: yearRecords(rows, range) };
+    return request.compact === true ? result : expandYearCalendar(result);
   }
 
   month(request = {}) {

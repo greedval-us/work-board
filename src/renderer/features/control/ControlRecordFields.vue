@@ -13,6 +13,7 @@ const props = defineProps({
   record: { type: Object, required: true },
   showDocumentDetails: { type: Boolean, default: true },
   selectedCheckpoint: { type: String, default: '' },
+  today: String,
   errorId: { type: String, default: undefined },
   disabled: Boolean,
   closed: Boolean,
@@ -73,7 +74,7 @@ defineExpose({ focusSelectedDate: () => scheduleEditor.value?.focusSelectedDate(
         <label class="registry-field"><span>Срок исполнения *</span><input v-model="form.deadline" name="deadline" type="date" required /></label>
         <label class="registry-field"><span>Продлён до</span><input v-model="form.extendedUntil" name="extendedUntil" type="date" :min="form.deadline || undefined" /></label>
       </fieldset>
-      <ControlScheduleEditor ref="scheduleEditor" v-model="form.controlSchedule" :control-date="form.controlDate"
+      <ControlScheduleEditor ref="scheduleEditor" v-model="form.controlSchedule" :today="props.today" :control-date="form.controlDate"
         :deadline="effectiveDeadline(form)" :selected-date="props.selectedCheckpoint" :disabled="props.disabled"
         :closed="props.closed || props.record.status === INSTRUCTION_STATUS.COMPLETED" />
     </div>

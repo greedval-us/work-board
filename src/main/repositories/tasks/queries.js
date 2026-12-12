@@ -4,8 +4,9 @@ import {
   listTaskOccurrences, occurrenceView, originalOccurrenceDate, selectSeriesOccurrences,
 } from '../../domain/taskOccurrences.js';
 
-const SELECT_TASKS = `SELECT id, title, date, description, priority, completed, recurrence,
-  created_at AS createdAt, updated_at AS updatedAt FROM calendar_tasks`;
+const TASK_COLUMNS = `id, title, date, description, priority, completed, recurrence,
+  created_at AS createdAt, updated_at AS updatedAt`;
+const SELECT_TASKS = `SELECT ${TASK_COLUMNS} FROM calendar_tasks`;
 const SELECT_MOVES = 'SELECT task_id AS taskId, original_date AS originalDate, target_date AS date FROM calendar_task_moves';
 
 function fromRow(row) {
@@ -64,6 +65,35 @@ function withSeriesOccurrences(connection, tasks, day, options) {
 
 export function agendaTasks(database, day) {
   return withSeriesOccurrences(database.connection, listStoredTasks(database), day, { preferUpcoming: true });
+}
+
+export function agendaPageQuery(connection, day, status) {
+  // Only the series need a JS projection. Keep one-time tasks and all descriptions in SQLite until paging.
+  const series = connection.prepare("SELECT id, date, recurrence FROM calendar_tasks WHERE recurrence <> ''").all().map(fromRow);
+  const occurrences = series.length
+    ? selectSeriesOccurrences(series, listOccurrenceMoves(connection), day, { preferUpcoming: true }) : [];
+  const values = [JSON.stringify(occurrences.map(({ task, date, originalDate }) => [task.id, date, originalDate]))];
+  const source = `FROM (
+    SELECT id, date AS due, NULL AS origin, completed AS done FROM calendar_tasks WHERE recurrence = ''
+    UNION ALL
+    SELECT json_extract(s.value, '$[0]'), json_extract(s.value, '$[1]'), json_extract(s.value, '$[2]'), c.task_id IS NOT NULL
+    FROM json_each(?) AS s LEFT JOIN calendar_task_completions AS c
+      ON c.task_id = json_extract(s.value, '$[0]') AND c.date = json_extract(s.value, '$[2]') AND c.archived = 0
+  ) ${status === 'all' ? '' : 'WHERE done = ?'}`;
+  if (status !== 'all') values.push(Number(status === 'completed'));
+  const { total } = connection.prepare(`SELECT COUNT(*) AS total ${source}`).get(...values);
+  return {
+    total, hasSeries: occurrences.length > 0,
+    read(limit, offset) {
+      const rows = connection.prepare(`SELECT ${TASK_COLUMNS}, due, origin, done
+        FROM (SELECT * ${source} ORDER BY due, id LIMIT ? OFFSET ?)
+        JOIN calendar_tasks USING (id) ORDER BY due, id`).all(...values, limit, offset);
+      return rows.map(({ due, origin, done, ...row }) => {
+        const task = fromRow(row);
+        return origin ? occurrenceView(task, due, Boolean(done), origin) : task;
+      });
+    },
+  };
 }
 
 export function overdueTasks(connection, day) {

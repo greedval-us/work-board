@@ -3,7 +3,6 @@ import path from 'node:path';
 import { openExistingDatabase } from './sqlite.js';
 import { applyMigrations } from './migrations.js';
 import { runTransaction } from './transaction.js';
-import { DATABASE_CONFIG } from './databaseConfig.js';
 import { inspectConnection, inspectDatabase } from './inspectDatabase.js';
 import { AppError } from '../errors/AppError.js';
 import { rethrowAfterCleanup } from '../errors/cleanup.js';
@@ -31,7 +30,8 @@ export function prepareConnection(filePath, create) {
     }
     const needsWrite = created || inspectDatabase(filePath).needsWrite;
     connection = openExistingDatabase(filePath);
-    connection.exec(`PRAGMA busy_timeout = ${DATABASE_CONFIG.BUSY_TIMEOUT_MS}; PRAGMA foreign_keys = ON;`);
+    // SQLite's busy handler would sleep on Electron's main thread. IPC writes wait asynchronously.
+    connection.exec('PRAGMA busy_timeout = 0; PRAGMA foreign_keys = ON;');
     runTransaction(connection, () => {
       // Inspect the actual handle again. A different file or committed WAL
       // snapshot may have replaced the one observed during preflight.

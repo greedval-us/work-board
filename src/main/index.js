@@ -1,4 +1,5 @@
 import { app, dialog, ipcMain, Menu, Notification, powerMonitor, shell, Tray } from 'electron';
+import { LEGACY_ELECTRON } from '../shared/constants/runtime.js';
 import { appPath } from './runtime/appPaths.js';
 import { createWindow } from './desktop/createWindow.js';
 import { startDesktopApplication } from './desktop/startDesktopApplication.js';
@@ -15,7 +16,7 @@ startDesktopApplication({
     return createApplicationServices({ ...options,
       openPath: filePath => shell.openPath(filePath),
       // Electron 22 cannot reliably remove an expired preview from Windows Action Center.
-      hideLegacyNotificationPreviews: process.versions.electron.split('.')[0] === '22',
+      hideLegacyNotificationPreviews: process.versions.electron.split('.')[0] === LEGACY_ELECTRON.version.split('.')[0],
       nativeNotifications: process.platform === 'win32' ? {
         createNotification: options => new Notification({ ...options, icon }),
         isSupported: () => Notification.isSupported(), powerMonitor,

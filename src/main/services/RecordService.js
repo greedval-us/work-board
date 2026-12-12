@@ -29,6 +29,6 @@ export class RecordService {
   moveOccurrence({ id, from, to }) {
     return this.database.transaction(() => this.repository.moveOccurrence(id, from, to));
   }
-  closeControl({ id }) { return this.repository.closeControl(id); }
-  remove({ id }) { return this.repository.remove(id); }
+  closeControl({ id }) { return this.database.transaction(() => this.repository.closeControl(id)); }
+  remove({ id }) { return this.database.transaction(() => this.repository.remove(id)); }
 }

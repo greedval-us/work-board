@@ -14,6 +14,7 @@ async function mountEditor(t, value, options = {}) {
   const selectedDate = shallowRef(options.selectedDate ?? '2026-02-15');
   const controlDate = shallowRef(options.controlDate ?? '2026-01-01');
   const deadline = shallowRef(options.deadline ?? '2026-12-31');
+  const today = shallowRef(options.today);
   const disabled = shallowRef(false);
   const ownerDocument = { activeElement: null };
   const root = { children: [] };
@@ -32,7 +33,7 @@ async function mountEditor(t, value, options = {}) {
   const app = renderer.createApp({ render: () => h(Editor, {
     ref: value => { editor = value; },
     modelValue: schedule.value, 'onUpdate:modelValue': value => { schedule.value = value; },
-    controlDate: controlDate.value, deadline: deadline.value, selectedDate: selectedDate.value, disabled: disabled.value,
+    controlDate: controlDate.value, deadline: deadline.value, selectedDate: selectedDate.value, disabled: disabled.value, today: today.value,
   }) });
   app.mount(root);
   t.after(() => app.unmount());
@@ -46,8 +47,22 @@ async function mountEditor(t, value, options = {}) {
     node.props.onInput({ target: { value } });
     await nextTick();
   };
-  return { editor, schedule, selectedDate, controlDate, deadline, disabled, ownerDocument, root, row, field, textarea, moveButton, cancelMoveButton, input };
+  return { editor, schedule, selectedDate, controlDate, deadline, today, disabled, ownerDocument, root, row, field, textarea, moveButton, cancelMoveButton, input };
 }
+
+test('an open checkpoint changes urgency at midnight without resetting the current draft', async t => {
+  const date = '2026-02-15';
+  const f = await mountEditor(t, { frequency: 'custom', firstDate: '', customDates: [date], marks: [] }, { today: date });
+  const status = () => find(f.row(date), node => node.props?.class?.includes('registry-status')).text;
+  const input = f.textarea(date);
+  await f.input(f.field(date, 'control-actual-date'), '2026-02-10');
+  assert.equal(status(), 'Срок сегодня');
+  f.today.value = '2026-02-16';
+  await nextTick();
+  assert.equal(status(), 'Просрочено');
+  assert.equal(f.textarea(date), input);
+  assert.equal(f.field(date, 'control-actual-date').props.value, '2026-02-10');
+});
 
 test('a completed but unarchived control keeps unmarked checkpoints editable without overdue warnings', async t => {
   const component = new URL('../../src/renderer/features/control/ControlRecordFields.vue', import.meta.url);

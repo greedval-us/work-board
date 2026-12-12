@@ -12,6 +12,20 @@ function canRetry(item, attempt) {
 export class NotificationDeliveryAttempts {
   #entries = new Map();
 
+  get errorKind() {
+    for (const attempt of this.#entries.values()) {
+      if (attempt.error) return attempt.error;
+    }
+    return null;
+  }
+
+  setError(items, error) {
+    for (const item of items) {
+      const attempt = this.#entries.get(notificationKey(item));
+      if (attempt) attempt.error = error;
+    }
+  }
+
   due(items, now) {
     return items.filter(item => {
       const attempt = this.#entries.get(notificationKey(item));
@@ -30,8 +44,9 @@ export class NotificationDeliveryAttempts {
   begin(items, now) {
     for (const item of items) {
       const key = notificationKey(item);
-      const count = (this.#entries.get(key)?.count ?? 0) + 1;
-      this.#entries.set(key, { count, nextAt: now + NOTIFICATION_CHECK_INTERVAL_MS, state: 'pending' });
+      const previous = this.#entries.get(key);
+      const count = (previous?.count ?? 0) + 1;
+      this.#entries.set(key, { count, nextAt: now + NOTIFICATION_CHECK_INTERVAL_MS, state: 'pending', error: previous?.error });
     }
   }
 
@@ -62,8 +77,14 @@ export class NotificationDeliveryAttempts {
   }
 
   receipts(items) {
-    return items.filter(item => item.popupPending && this.#entries.get(notificationKey(item))?.state === 'shown')
-      .map(notificationReference);
+    const pending = [];
+    for (const item of items) {
+      const attempt = this.#entries.get(notificationKey(item));
+      if (attempt?.state !== 'shown') continue;
+      if (item.popupPending) pending.push(notificationReference(item));
+      else attempt.error = null; // A different connection may already have saved the receipt.
+    }
+    return pending;
   }
 
   retain(currentKeys) {

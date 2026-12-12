@@ -5,7 +5,7 @@ import {
 import { CONTROL_FREQUENCIES } from '../../../shared/controlSchedule.js';
 import { isControlOverdue } from '../../../shared/controlRecord.js';
 import { requireFromApp } from '../../runtime/appPaths.js';
-import { addTableRow, addTableSheet, fitTable } from './worksheetTable.js';
+import { createTableWriter } from './worksheetTable.js';
 import { WORKBOOK_CONFIG as config } from './workbookConfig.js';
 
 const PARAMETER_COLUMNS = [{ key: 'name', label: 'Параметр' }, { key: 'value', label: 'Значение' }];
@@ -45,30 +45,36 @@ function reportParameters(report, { reportType, filters, sort }, exportedDate) {
   ];
 }
 
-export function createControlWorkbook({ rows, normalized, exportedAt, report }) {
+export function prepareControlWorkbook(workbook, { rows, normalized, exportedAt, report }) {
   const columns = report[normalized.reportType];
-  const { Workbook } = requireFromApp('exceljs');
-  const workbook = new Workbook();
   workbook.creator = config.CREATOR;
   workbook.created = exportedAt;
-  const sheet = addTableSheet(workbook, report.sheet, columns, { autoFilter: true });
   const exportedDate = normalized.today ?? localDate(exportedAt);
-  for (const item of rows) {
-    const row = addTableRow(sheet, formatRow(item, normalized.reportType));
-    if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && isControlOverdue(item.nextCheckpoint, exportedDate, item.status, item.closedAt)) {
-      row.getCell('nextCheckpoint').font = { ...row.font, color: { argb: config.OVERDUE_TEXT_COLOR } };
-    }
-  }
-  fitTable(sheet);
+  const writeRow = createTableWriter(workbook, report.sheet, columns, rows, {
+    autoFilter: true,
+    format: item => formatRow(item, normalized.reportType),
+    decorate(row, item) {
+      if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && isControlOverdue(item.nextCheckpoint, exportedDate, item.status, item.closedAt)) {
+        row.getCell('nextCheckpoint').font = { ...row.font, color: { argb: config.OVERDUE_TEXT_COLOR } };
+      }
+    },
+  });
 
-  const metadata = addTableSheet(workbook, config.PARAMETERS_SHEET, PARAMETER_COLUMNS);
   const settings = [
     ['Дата выгрузки', exportedAt.toLocaleString('ru-RU')], ['Количество строк', rows.length],
     ['Вид отчёта', REGISTRY_REPORT_LABELS[normalized.reportType]],
     ['Раздел', normalized.closed ? report.closedSection : report.section],
     ...reportParameters(report, normalized, exportedDate),
-  ];
-  for (const [name, value] of settings) addTableRow(metadata, { name, value });
-  fitTable(metadata);
+  ].map(([name, value]) => ({ name, value }));
+  const writeParameter = createTableWriter(workbook, config.PARAMETERS_SHEET, PARAMETER_COLUMNS, settings);
+  settings.forEach(writeParameter);
+  return writeRow;
+}
+
+export function createControlWorkbook(options) {
+  const { Workbook } = requireFromApp('exceljs');
+  const workbook = new Workbook();
+  const writeRow = prepareControlWorkbook(workbook, options);
+  options.rows.forEach(writeRow);
   return workbook;
 }

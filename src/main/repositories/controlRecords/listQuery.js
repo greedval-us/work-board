@@ -10,7 +10,7 @@ const frequencyCases = Object.keys(CONTROL_FREQUENCIES).filter(Boolean)
 const SORT_COLUMNS = Object.freeze({
   id: 'id', controlDate: 'control_date', incomingNumber: 'incoming_number', instructionNumber: 'instruction_number_search',
   documentType: 'document_type_search', source: 'source', title: 'title', summary: 'summary', deadline: 'deadline', extendedUntil: 'extended_until',
-  nextCheckpoint: NEXT_CHECKPOINT_SQL, executor: 'executor_search', controlFrequency: `CASE ${CONTROL_FREQUENCY_SQL} ${frequencyCases} END`,
+  executor: 'executor_search', controlFrequency: `CASE ${CONTROL_FREQUENCY_SQL} ${frequencyCases} END`,
   status: 'status', executionMark: 'execution_mark_search',
 });
 
@@ -29,18 +29,15 @@ function registerCheckpointFunctions(connection) {
   registeredConnections.add(connection);
 }
 
-function orderBy(sort, extraSortColumns, sameCheckpoint) {
+function orderBy(sort, extraSortColumns, checkpointOrder) {
   const direction = sort.direction.toUpperCase();
   const nulls = sort.field === 'nextCheckpoint' || sort.field === 'controlFrequency' ? ' NULLS LAST' : '';
-  // Closed controls and the "today" filter have the same checkpoint value on every row.
-  const constantCheckpoint = sort.field === 'nextCheckpoint' && sameCheckpoint;
-  const sortColumn = constantCheckpoint ? 'NULL' : SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field];
+  const sortColumn = sort.field === 'nextCheckpoint' ? checkpointOrder : SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field];
   const order = `ORDER BY ${sortColumn} ${direction}${nulls}`;
   return sort.field === 'id' ? order : `${order}, id ${direction}`;
 }
 
-function queryParts({ filters, sort, offset, limit, today, closed }, extraSortColumns) {
-  const scope = closed ? 'closed_at IS NOT NULL' : 'closed_at IS NULL';
+function searchConditions(filters, scope) {
   const clauses = [scope];
   const values = [];
   for (const [key, column] of [
@@ -59,64 +56,92 @@ function queryParts({ filters, sort, offset, limit, today, closed }, extraSortCo
     clauses.push(clause);
     values.push(value);
   }
+  return { clauses, values };
+}
+
+function queryParts({ filters, sort, today, closed }, extraSortColumns) {
+  const scope = closed ? 'closed_at IS NOT NULL' : 'closed_at IS NULL';
+  const { clauses, values } = searchConditions(filters, scope);
   const checkpointDate = !closed && filters.checkpoint === 'today' ? today ?? localDate() : '';
+  const overdue = !closed && filters.checkpoint === 'overdue';
   if (closed && filters.checkpoint) {
     clauses.push('0');
   } else if (checkpointDate) {
     clauses.push(`has_unmarked_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?) = 1`);
     values.push(checkpointDate);
-  } else if (filters.checkpoint === 'overdue') {
-    clauses.push('status <> ?', `${NEXT_CHECKPOINT_SQL} < ?`);
+  } else if (overdue) {
+    clauses.push('status <> ?', "control_schedule <> ''");
     values.push(INSTRUCTION_STATUS.COMPLETED, today ?? localDate());
   }
-  const nextCheckpoint = closed ? 'NULL' : checkpointDate ? '?' : NEXT_CHECKPOINT_SQL;
+  const checkpointOrder = overdue ? 'next_date' : closed || checkpointDate ? 'NULL' : NEXT_CHECKPOINT_SQL;
   return {
-    scope, where: `WHERE ${clauses.join(' AND ')}`, values, offset, limit,
-    computedColumns: `${nextCheckpoint} AS nextCheckpoint, ${CONTROL_FREQUENCY_SQL} AS controlFrequency`,
-    selectValues: checkpointDate ? [checkpointDate, ...values] : values,
-    order: orderBy(sort, extraSortColumns, closed || Boolean(checkpointDate)),
+    scope, where: `WHERE ${clauses.join(' AND ')}`, values, overdue, checkpointDate,
+    computedColumns: `${checkpointOrder} AS nextCheckpoint, ${CONTROL_FREQUENCY_SQL} AS controlFrequency`,
+    order: orderBy(sort, extraSortColumns, checkpointOrder),
   };
 }
 
-export function controlListQuery(database, request, { table, columns, groupColumn, extraSortColumns = {} }) {
+// Rank narrow keys before loading the page's full records. An instruction forms its own group.
+// Materializing the overdue date keeps the JSON calculation shared by the filter, sort and total.
+function rankedSelect({ table, columns, groupColumn = 'id' }, query, pagination) {
+  const from = `FROM ${table} ${query.where}`;
+  const candidates = query.overdue ? `checkpoints AS MATERIALIZED (
+    SELECT id, ${NEXT_CHECKPOINT_SQL} AS next_date ${from}
+  ),` : '';
+  const source = query.overdue ? `FROM checkpoints JOIN ${table} USING (id) WHERE next_date < ?` : from;
+  const date = query.overdue ? 'next_date,' : '';
+  return `WITH ${candidates}
+    ordered AS (
+      SELECT id, ${date} ${groupColumn} AS group_key, ROW_NUMBER() OVER (${query.order}) AS row_position ${source}
+    ), matched_groups AS (
+      SELECT group_key, MIN(row_position) AS first_position FROM ordered GROUP BY group_key
+    ), page_groups AS (
+      SELECT * FROM matched_groups ORDER BY first_position ${pagination}
+    )
+    SELECT ${columns}, ${query.computedColumns}, group_count
+    FROM (SELECT COUNT(*) AS group_count FROM matched_groups)
+    LEFT JOIN page_groups ON TRUE
+    LEFT JOIN ordered USING (group_key)
+    LEFT JOIN ${table} USING (id)
+    ORDER BY first_position, row_position`;
+}
+
+export function controlListQuery(database, request, config) {
+  const { table, columns, groupColumn, extraSortColumns = {} } = config;
   const query = queryParts(request, extraSortColumns);
   const connection = database.connection;
   registerCheckpointFunctions(connection);
   const from = `FROM ${table} ${query.where}`;
 
-  // Rank only matching IDs and group keys. Load the full records and compute
-  // display fields after paging, unless a filter or sort needs them earlier.
-  function groupedSelect(pagination) {
-    return `SELECT ${columns}, ${query.computedColumns} FROM ${table}
-      JOIN (
-        WITH ordered AS (
-          SELECT id, ${groupColumn}, ROW_NUMBER() OVER (${query.order}) AS row_position ${from}
-        ), page_groups AS (
-          SELECT ${groupColumn}, MIN(row_position) AS first_position FROM ordered
-          GROUP BY ${groupColumn} ORDER BY first_position ${pagination}
-        )
-        SELECT id, first_position, row_position FROM ordered JOIN page_groups USING (${groupColumn})
-      ) USING (id) ORDER BY first_position, row_position`;
+  function formatRow(row) {
+    const item = { ...row, nextCheckpoint: row.nextCheckpoint ?? query.checkpointDate, controlFrequency: row.controlFrequency ?? '' };
+    delete item.group_count;
+    return item;
   }
 
-  function items(pagination = '', pageValues = []) {
-    const select = groupColumn ? groupedSelect(pagination)
-      : `SELECT ${columns}, ${query.computedColumns} ${from} ${query.order} ${pagination}`;
-    return connection.prepare(select).all(...query.selectValues, ...pageValues).map(row => ({
-      ...row, nextCheckpoint: row.nextCheckpoint ?? '', controlFrequency: row.controlFrequency ?? '',
-    }));
+  function read(paged) {
+    const pagination = paged ? 'LIMIT ? OFFSET ?' : '';
+    const pageValues = paged ? [request.limit, request.offset] : [];
+    if (groupColumn || query.overdue) {
+      const rows = connection.prepare(rankedSelect(config, query, pagination)).all(...query.values, ...pageValues);
+      // The left join preserves the count even when the requested page is empty.
+      const items = rows[0].id === null ? [] : rows.map(formatRow);
+      return { items, total: rows[0].group_count };
+    }
+    const total = paged ? connection.prepare(`SELECT COUNT(*) AS total ${from}`).get(...query.values).total : undefined;
+    const select = `SELECT ${columns}, ${query.computedColumns} ${from} ${query.order} ${pagination}`;
+    const items = connection.prepare(select).all(...query.values, ...pageValues).map(formatRow);
+    return { items, total };
   }
 
   return {
-    all() { return items(); },
+    all() { return read(false).items; },
     page() {
-      const count = groupColumn ? `DISTINCT ${groupColumn}` : '*';
-      const total = connection.prepare(`SELECT COUNT(${count}) AS total ${from}`).get(...query.values).total;
-      const rows = items(' LIMIT ? OFFSET ?', [query.limit, query.offset]);
+      const page = read(true);
       const documentTypes = connection.prepare(`SELECT MIN(document_type) AS label FROM ${table}
         WHERE ${query.scope} AND document_type_search <> ''
         GROUP BY document_type_search ORDER BY document_type_search`).all().map(({ label }) => label);
-      return { items: rows, total, documentTypes };
+      return { ...page, documentTypes };
     },
   };
 }

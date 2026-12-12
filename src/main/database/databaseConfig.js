@@ -1,6 +1,7 @@
 export const DATABASE_CONFIG = Object.freeze({
   APPLICATION_ID: 0x57424f41,
-  BUSY_TIMEOUT_MS: 5000,
+  BUSY_TIMEOUT_MS: 5_000,
+  BUSY_RETRY_INTERVAL_MS: 50,
   // From schema 10 onward, new migrations record the application ID atomically.
   LAST_RECOVERABLE_UNSIGNED_VERSION: 10,
   REGISTRY_SCHEMA_VERSION: 2,

@@ -18,6 +18,6 @@ export class PlanningService {
     return this.database.transaction(() => this.repository.update(id, data));
   }
 
-  closeControl({ id }) { return this.repository.closeControl(id); }
-  remove({ id }) { return this.repository.remove(id); }
+  closeControl({ id }) { return this.database.transaction(() => this.repository.closeControl(id)); }
+  remove({ id }) { return this.database.transaction(() => this.repository.remove(id)); }
 }

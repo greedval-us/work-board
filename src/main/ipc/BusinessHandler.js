@@ -1,8 +1,6 @@
 import { IPC_CHANNELS as channels } from '../../shared/ipc/channels.js';
-import { ENTITY_TYPES } from '../../shared/constants/entities.js';
 import { guardDatabaseRequest } from './guardDatabaseRequest.js';
-
-const RECORD_OPERATIONS = Object.freeze(['list', 'get', 'create', 'update', 'remove']);
+import { recordWriteMethods } from './writeChannels.js';
 
 export class BusinessHandler {
   constructor({ database, recordServices = {}, calendar, exportService, planExport, controlCardExport, analytics, planAnalytics, notifications }) {
@@ -16,16 +14,9 @@ export class BusinessHandler {
   requests() {
     const requests = {};
     for (const [entityType, service] of Object.entries(this.recordServices)) {
-      for (const method of RECORD_OPERATIONS) requests[channels[entityType][method]] = this.guarded(payload => service[method](payload));
-    }
-    for (const entity of [ENTITY_TYPES.INSTRUCTIONS, ENTITY_TYPES.PLANS]) {
-      const records = this.recordServices[entity];
-      if (records) requests[channels[entity].closeControl] = this.guarded(payload => records.closeControl(payload));
-    }
-    const tasks = this.recordServices[ENTITY_TYPES.TASKS];
-    if (tasks) {
-      requests[channels.tasks.setOccurrenceCompleted] = this.guarded(payload => tasks.setOccurrenceCompleted(payload));
-      requests[channels.tasks.moveOccurrence] = this.guarded(payload => tasks.moveOccurrence(payload));
+      for (const method of ['list', 'get', ...recordWriteMethods(entityType)]) {
+        requests[channels[entityType][method]] = this.guarded(payload => service[method](payload));
+      }
     }
     requests[channels.instructions.export] = this.guarded((payload) => this.exportService.export(payload));
     if (this.planExport) requests[channels.plans.export] = this.guarded(payload => this.planExport.export(payload));

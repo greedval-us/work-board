@@ -16,21 +16,21 @@ defineEmits(['navigate', 'close']);
 const store = useAppStore();
 const glyphs = computed(() => navigationGlyphs[store.appearanceStyle]);
 const navigation = [
-  { to: '/', label: 'Реестр контроля', glyph: 'register', icon: Files, tone: 'blue' },
-  { to: '/planning-control', label: 'Контроль планирования', glyph: 'planningControl', icon: CalendarCheck, tone: 'coral', requiresPlanning: true },
-  { to: '/calendar', label: 'Календарь', glyph: 'calendar', icon: CalendarDays, tone: 'coral' },
-  { to: '/tasks', label: 'Задачи', glyph: 'tasks', icon: ListTodo, tone: 'amber' },
-  { to: '/analytics', label: 'Аналитика контроля', glyph: 'analytics', icon: ChartNoAxesColumnIncreasing, tone: 'teal' },
-  { to: '/planning-analytics', label: 'Аналитика планирования', glyph: 'planningAnalytics', icon: ChartNoAxesCombined, tone: 'teal', requiresPlanning: true },
-  { to: '/settings', label: 'Настройки', glyph: 'settings', icon: Settings, utilityFirst: true },
-  { to: '/info', label: 'О приложении', glyph: 'info', icon: Info },
+  { name: 'Registry', label: 'Реестр контроля', glyph: 'register', icon: Files, tone: 'blue' },
+  { name: 'PlanningControl', label: 'Контроль планирования', glyph: 'planningControl', icon: CalendarCheck, tone: 'coral', requiresPlanning: true },
+  { name: 'Calendar', label: 'Календарь', glyph: 'calendar', icon: CalendarDays, tone: 'coral' },
+  { name: 'Tasks', label: 'Задачи', glyph: 'tasks', icon: ListTodo, tone: 'amber' },
+  { name: 'Analytics', label: 'Аналитика контроля', glyph: 'analytics', icon: ChartNoAxesColumnIncreasing, tone: 'teal' },
+  { name: 'PlanningAnalytics', label: 'Аналитика планирования', glyph: 'planningAnalytics', icon: ChartNoAxesCombined, tone: 'teal', requiresPlanning: true },
+  { name: 'Settings', label: 'Настройки', glyph: 'settings', icon: Settings, utilityFirst: true },
+  { name: 'Info', label: 'О приложении', glyph: 'info', icon: Info },
 ];
 const visibleNavigation = computed(() => navigation.filter(item => !item.requiresPlanning || store.planningEnabled));
 </script>
 
 <template>
   <aside :id="navigationId" class="sidebar" :class="{ 'sidebar-collapsed': collapsed }" :role="overlay ? 'dialog' : undefined" :aria-modal="overlay || undefined" aria-label="Навигация">
-    <RouterLink to="/" class="brand" :aria-label="`${APP_NAME} — главная`" @click="$emit('navigate')">
+    <RouterLink :to="{ name: 'Registry' }" class="brand" :aria-label="`${APP_NAME} — главная`" @click="$emit('navigate')">
       <AppIcon :size="35" />
       <span class="sidebar-label brand-copy">
         <span class="brand-title">{{ APP_NAME }}</span>
@@ -40,7 +40,7 @@ const visibleNavigation = computed(() => navigation.filter(item => !item.require
     <button v-if="overlay" class="sidebar-close icon-button" type="button" aria-label="Свернуть меню" @click="$emit('close')"><X :size="16" aria-hidden="true" /></button>
     <nav class="sidebar-nav" aria-label="Главное меню">
       <span class="sidebar-label nav-section-label" aria-hidden="true">Рабочая область</span>
-      <RouterLink v-for="item in visibleNavigation" :key="item.to" :to="item.to"
+      <RouterLink v-for="item in visibleNavigation" :key="item.name" :to="{ name: item.name }"
         class="nav-item" :class="{ 'nav-item-utility-first': item.utilityFirst }" :title="item.label" :aria-label="item.label" exact-active-class="nav-item-active" @click="$emit('navigate')">
         <span class="nav-symbol" :class="item.tone && `nav-symbol-${item.tone}`">
           <svg v-if="glyphs?.[item.glyph]" class="nav-glyph" :data-glyph-style="store.appearanceStyle" width="18" height="18" viewBox="0 0 24 24"

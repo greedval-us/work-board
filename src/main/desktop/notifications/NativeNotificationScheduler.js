@@ -65,6 +65,11 @@ export class NativeNotificationScheduler {
     this.check();
   }
 
+  #unchanged({ generation, today, external, local }) {
+    const last = this.#lastCheck;
+    return last?.generation === generation && last.today === today && last.external === external && last.local === local;
+  }
+
   check() {
     if (!this.#running || this.#checking) return;
     this.#checking = true;
@@ -75,8 +80,8 @@ export class NativeNotificationScheduler {
       const today = localDate(new Date(this.now()));
       // Sample before reading reminders so an external commit during the scan is seen next time.
       const { external, local } = this.database.changeStamp;
-      const last = this.#lastCheck;
-      if (last?.generation === generation && last.today === today && last.external === external && last.local === local) return;
+      const stamp = { generation, today, external, local };
+      if (this.#unchanged(stamp)) return;
       this.#lastCheck = null;
 
       const snapshot = this.notifications.list();
@@ -88,7 +93,7 @@ export class NativeNotificationScheduler {
       }
       const redacted = this.isAppLocked() || this.hidePreviews();
       const pending = this.#dispatcher.dispatch(snapshot, generation, redacted);
-      if (!pending) this.#lastCheck = { generation, today, external, local };
+      if (!pending) this.#lastCheck = stamp;
     } catch (error) {
       this.#lastCheck = null;
       this.#checkFailed = true;

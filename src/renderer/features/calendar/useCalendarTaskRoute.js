@@ -4,6 +4,11 @@ import { errorMessage } from '../../infrastructure/errorMessage.js';
 import { queryDate, queryId, routeGuard } from '../../infrastructure/routeQuery.js';
 import { taskService } from '../tasks/TaskService.js';
 
+function assertTaskResponse(task, id) {
+  if (!task) throw new DesktopError('NOT_FOUND', 'Задача не найдена. Возможно, её удалили или изменили график.');
+  if (task.id !== id || queryDate(task.date) === null || !task.date) throw new Error('Invalid task response');
+}
+
 export function useCalendarTaskRoute({ app, route, calendar, session, service = taskService }) {
   const { editing, openTask, requestClose } = session;
   const loading = shallowRef(false);
@@ -39,8 +44,7 @@ export function useCalendarTaskRoute({ app, route, calendar, session, service = 
     try {
       const task = await app.withOperation(() => service.getTask({ id, ...(date ? { date } : {}), generation }));
       if (!current()) return;
-      if (!task) throw new DesktopError('NOT_FOUND', 'Задача не найдена. Возможно, её удалили или изменили график.');
-      if (task.id !== id || queryDate(task.date) === null || !task.date) throw new Error('Invalid task response');
+      assertTaskResponse(task, id);
       calendar.selectDate(task.date);
       openTask(task, generation);
     } catch (cause) {

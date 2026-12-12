@@ -107,7 +107,7 @@ onBeforeUnmount(() => {
         <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="17" aria-hidden="true" />
       </button>
       <footer class="sidebar-footer" :inert="overlayOpen">
-        <RouterLink class="storage-link" to="/settings" :title="store.database?.filePath || 'Настройки хранилища'"
+        <RouterLink class="storage-link" :to="{ name: 'Settings' }" :title="store.database?.filePath || 'Настройки хранилища'"
           :aria-label="databaseName ? `Настройки хранилища, ${databaseName}` : 'Настройки хранилища'">
           <span class="storage-symbol"><HardDrive :size="18" aria-hidden="true" /><i class="storage-dot" :class="{ 'storage-dot-ready': store.database?.ready }" /></span>
           <span class="storage-copy"><span class="footer-title">{{ databaseName || 'Локальная база' }}</span><span class="footer-caption">{{ storageLabel }}</span></span>

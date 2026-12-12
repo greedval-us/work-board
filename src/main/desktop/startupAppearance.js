@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { startupAppearance } from '../../shared/startupAppearance.js';
+import { STARTUP_APPEARANCE_FILE as FILENAME } from '../../shared/constants/runtime.js';
 import { DATABASE_CONFIG } from '../database/databaseConfig.js';
-
-const FILENAME = 'startup-appearance.ini';
 
 export function readCachedAppearance(userData) {
   try {

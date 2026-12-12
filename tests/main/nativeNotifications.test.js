@@ -294,6 +294,34 @@ test('failed delivery retries at most three times with a cooldown and never cons
   assert.ok(f.shown.every(native => native.closeCount === 1 && native.listenerCount('show') === 0));
 });
 
+test('showing a new reminder does not clear an exhausted failure for another reminder', t => {
+  const f = fixture(t);
+  const failed = f.task();
+  f.scheduler.start();
+  for (let index = 0; index < 3; index++) {
+    f.shown[index].emit('failed', {}, 'denied');
+    f.clock.advance(60_000);
+  }
+  f.task({ title: 'Второе напоминание' });
+  f.scheduler.check();
+  f.shown[3].emit('show');
+  assert.match(f.scheduler.getStatus().error, /Windows/);
+  f.tasks.remove(failed.id);
+  f.scheduler.check();
+  assert.equal(f.scheduler.getStatus().error, '');
+});
+
+test('removing the last failed reminder clears its delivery warning', t => {
+  const f = fixture(t);
+  const failed = f.task();
+  f.scheduler.start();
+  f.shown[0].emit('failed', {}, 'denied');
+  assert.match(f.scheduler.getStatus().error, /Windows/);
+  f.tasks.remove(failed.id);
+  f.scheduler.check();
+  assert.equal(f.scheduler.getStatus().error, '');
+});
+
 test('late native failure after show remains visible and retries despite the saved popup receipt', t => {
   const f = fixture(t);
   f.task(); f.scheduler.start();

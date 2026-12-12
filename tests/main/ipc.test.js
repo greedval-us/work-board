@@ -11,6 +11,7 @@ import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 import { SettingsService } from '../../src/main/services/SettingsService.js';
 import { ValidationError } from '../../src/shared/registry.js';
 import { IPC_CHANNELS } from '../../src/shared/ipc/channels.js';
+import { ENTITY_TYPES } from '../../src/shared/constants/entities.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +38,7 @@ test('post-request background checks run only after trusted successful writes an
   unregister();
 });
 
-function fixture(t) {
+function fixture(t, options = {}) {
   const handlers = new Map();
   const window = { isDestroyed: () => false, webContents: { mainFrame: {} } };
   const directory = mkdtempSync(path.join(tmpdir(), 'work-board-ipc-'));
@@ -45,6 +46,7 @@ function fixture(t) {
   t.after(() => { database.close(); rmSync(directory, { recursive: true, force: true }); });
   database.open();
   const manager = new IPCManager({
+    ...options,
     ipcMain: {
       handle(channel, handler) {
         assert.ok(!handlers.has(channel), `Duplicate handler for ${channel}`);
@@ -62,6 +64,28 @@ function fixture(t) {
   manager.init();
   return { manager, handlers, database, generation: database.getStatus().generation, event: { sender: window.webContents, senderFrame: window.webContents.mainFrame } };
 }
+
+test('all record mutations refresh reminders once after success, never for reads or stale writes', async t => {
+  const recordServices = {};
+  let refreshes = 0;
+  for (const entity of Object.values(ENTITY_TYPES)) {
+    recordServices[entity] = Object.fromEntries(Object.keys(IPC_CHANNELS[entity]).map(name => [name, () => true]));
+  }
+  const { handlers, event, generation } = fixture(t, { recordServices, onDataChanged: () => refreshes++ });
+  for (const entity of Object.keys(recordServices)) {
+    const channels = IPC_CHANNELS[entity];
+    for (const name of ['get', 'list', 'create', 'update', 'remove', 'closeControl', 'moveOccurrence', 'setOccurrenceCompleted']) {
+      const channel = channels[name];
+      if (!channel) continue;
+      const invoke = handlers.get(channel);
+      refreshes = 0;
+      assert.equal((await invoke(event, { generation: generation - 1 })).ok, false, channel);
+      assert.equal(refreshes, 0, channel);
+      assert.equal((await invoke(event, { generation })).ok, true, channel);
+      assert.equal(refreshes, name === 'get' || name === 'list' ? 0 : 1, channel);
+    }
+  }
+});
 
 test('every settings channel validates malformed payloads before reading the active database', async t => {
   const { handlers, event, generation } = fixture(t);

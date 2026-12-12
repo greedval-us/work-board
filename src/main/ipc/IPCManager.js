@@ -5,6 +5,7 @@ import { isWindowMainFrame } from './isWindowMainFrame.js';
 import { BusinessHandler } from './BusinessHandler.js';
 import { IPC_CHANNELS } from '../../shared/ipc/channels.js';
 import { IPC_SIGNALS } from '../../shared/ipc/events.js';
+import { RECORD_WRITE_CHANNELS } from './writeChannels.js';
 
 const lockChannels = IPC_CHANNELS.appLock;
 const LOCK_SCREEN_CHANNELS = new Set([lockChannels.getStatus, lockChannels.unlock, lockChannels.hasPendingNotifications]);
@@ -14,11 +15,7 @@ const APPEARANCE_CHANGE_CHANNELS = new Set([
 
 const REMINDER_CHANGE_CHANNELS = new Set([
   IPC_CHANNELS.database.create, IPC_CHANNELS.database.open,
-  IPC_CHANNELS.instructions.closeControl,
-  IPC_CHANNELS.plans.closeControl, IPC_CHANNELS.settings.setPlanningEnabled,
-  IPC_CHANNELS.tasks.setOccurrenceCompleted,
-  IPC_CHANNELS.tasks.moveOccurrence,
-  ...['instructions', 'plans', 'tasks'].flatMap(entity => ['create', 'update', 'remove'].map(method => IPC_CHANNELS[entity][method])),
+  IPC_CHANNELS.settings.setPlanningEnabled, ...RECORD_WRITE_CHANNELS,
 ]);
 
 export class IPCManager {

@@ -12,6 +12,7 @@ const props = defineProps({
   controlDate: { type: String, default: '' },
   deadline: { type: String, default: '' },
   selectedDate: { type: String, default: '' },
+  today: String,
   disabled: Boolean,
   closed: Boolean,
 });
