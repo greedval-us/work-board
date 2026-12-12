@@ -1,4 +1,5 @@
 import { isDate } from './dates.js';
+import { NOTIFICATION_KIND } from './constants/notifications.js';
 
 // Persisted in notification receipts and shared between main and renderer.
 const OCCURRENCE_SEPARATOR = ':';
@@ -23,7 +24,7 @@ export function notificationKey({ id, occurrence }) {
 }
 
 export function isPlanNotification(kind) {
-  return kind === 'plan' || kind === 'planCheckpoint';
+  return kind === NOTIFICATION_KIND.PLAN || kind === NOTIFICATION_KIND.PLAN_CHECKPOINT;
 }
 
 export function notificationTitle(item) {

@@ -1,14 +1,15 @@
 import { daysInMonth, validateDate, validateId, validateTask, ValidationError } from '../../shared/registry.js';
 import { ISO_MONTH_PATTERN } from '../../shared/constants/dates.js';
-import { TASK_STATUS_FILTERS } from '../../shared/constants/taskList.js';
+import { TASK_PAGE_SIZE, TASK_STATUS_FILTERS } from '../../shared/constants/taskList.js';
 import { firstTaskOccurrence } from '../../shared/taskRecurrence.js';
 import { validateDateRange, validateEnum } from '../../shared/validation.js';
 import { applyOccurrenceChanges, moveOccurrence, prepareOccurrenceChanges, updateOccurrence, writeCompletion } from './tasks/occurrenceWrites.js';
 import { AppError } from '../errors/AppError.js';
-import { agendaPageQuery, agendaTasks, findTask, listOccurrenceMoves, listStoredTasks, occurrencesInRange, overdueTasks } from './tasks/queries.js';
+import {
+  agendaTasks, findTask, listOccurrenceMoves, listStoredTasks, occurrenceCounts, occurrencesInRange, overdueTasks, taskPageQuery,
+} from './tasks/queries.js';
 
 const TASK_NOT_FOUND = 'Задача не найдена.';
-const TASK_PAGE_SIZE = 100;
 
 function taskValues({ title, date, description, priority, completed, recurrence }) {
   return [title, date, description, priority, Number(!recurrence && completed), recurrence ? JSON.stringify(recurrence) : ''];
@@ -33,17 +34,25 @@ function validateListRequest(request) {
   if (agendaDate !== undefined) validateDate(agendaDate, 'Дата списка задач');
 }
 
+function monthRange(month) {
+  if (typeof month !== 'string' || !ISO_MONTH_PATTERN.test(month)) throw new ValidationError('Выберите корректный месяц.');
+  const from = validateDate(`${month}-01`, 'Дата с');
+  const [year, number] = month.split('-').map(Number);
+  return { from, to: `${month}-${daysInMonth(year, number)}` };
+}
+
 export class TaskRepository {
   constructor(database) { this.database = database; }
 
   list(request = {}) {
     validateListRequest(request);
-    const { page, status = 'all', agendaDate } = request;
-    if (page !== undefined && agendaDate !== undefined) {
-      return taskPage(agendaPageQuery(this.database.connection, agendaDate, status), page);
+    const { page, status = 'all', agendaDate, month } = request;
+    const range = month === undefined ? undefined : monthRange(month);
+    if (page !== undefined && (range || agendaDate !== undefined)) {
+      return taskPage(taskPageQuery(this.database.connection, { range, agendaDate }, status), page);
     }
     // Completion belongs to the effective occurrence, not the stored series.
-    const rows = this.#listRows(request);
+    const rows = this.#listRows(request, range);
     const matches = status === 'all' ? rows : rows.filter(task => task.completed === (status === 'completed'));
     if (page === undefined) return matches;
     return taskPage({
@@ -52,12 +61,9 @@ export class TaskRepository {
     }, page);
   }
 
-  #listRows({ from, to, agendaDate, month }) {
-    if (agendaDate === undefined && month === undefined) return listStoredTasks(this.database, { from, to });
-    if (agendaDate !== undefined) return agendaTasks(this.database, agendaDate);
-    if (typeof month !== 'string' || !ISO_MONTH_PATTERN.test(month)) throw new ValidationError('Выберите корректный месяц.');
-    const [year, number] = month.split('-').map(Number);
-    return this.occurrences({ from: `${month}-01`, to: `${month}-${daysInMonth(year, number)}` });
+  #listRows({ from, to, agendaDate }, range) {
+    if (range) return this.occurrences(range);
+    return agendaDate === undefined ? listStoredTasks(this.database, { from, to }) : agendaTasks(this.database, agendaDate);
   }
 
   overdueBefore(day) {
@@ -70,6 +76,10 @@ export class TaskRepository {
     validateDate(to, 'Дата по');
     validateDateRange(from, to);
     return occurrencesInRange(this.database.connection, { from, to });
+  }
+
+  occurrenceCounts(range) {
+    return occurrenceCounts(this.database.connection, range);
   }
 
   get(id, date) {

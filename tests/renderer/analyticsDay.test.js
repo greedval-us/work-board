@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
 import { createPinia, setActivePinia } from 'pinia';
 import { reactive } from 'vue';
 import { createAnalyticsStore } from '../../src/renderer/features/analytics/analyticsStore.js';
@@ -17,8 +18,61 @@ function fixture(t, { planning = false, respond } = {}) {
     } },
   })();
   t.after(() => store.$dispose());
-  return { store, requests, setDay: date => { today = date; } };
+  return { app, store, requests, setDay: date => { today = date; } };
 }
+
+test('analytics waits for unlock and advances the active report once without applying an unfinished edit', async t => {
+  for (const planning of [false, true]) {
+    const { app, store, requests, setDay } = fixture(t, { planning });
+    await store.selectExecutor('иванов');
+    await store.setPage(2);
+    t.after(store.acquire());
+    store.draftFilters.from = '2026-11-01';
+    app.workspaceLocked = true;
+    setDay('2027-01-01');
+    await store.refreshDay();
+    assert.equal(requests.length, 2);
+    assert.equal(store.data.asOf, '2026-12-31');
+
+    setDay('2027-01-02');
+    app.workspaceLocked = false;
+    await flush();
+    await store.refreshDay();
+    assert.equal(requests.length, 3);
+    assert.deepEqual(requests.at(-1).filters, {
+      from: planning ? '' : '2027-01-01', to: planning ? '' : '2027-01-02', executor: 'иванов',
+    });
+    assert.equal(requests.at(-1).page, 2);
+    assert.equal(store.data.asOf, '2027-01-02');
+    assert.equal(store.draftFilters.from, '2026-11-01');
+    assert.equal(store.error, '');
+  }
+});
+
+test('locking during an analytics read discards its late failure and reloads only the active selection', async t => {
+  const pending = Promise.withResolvers();
+  const { app, store, requests, setDay } = fixture(t, {
+    respond: day => day === '2026-12-31' ? pending.promise : { asOf: day },
+  });
+  const release = store.acquire();
+  await Promise.resolve();
+  app.workspaceLocked = true;
+  setDay('2027-01-01');
+  app.revision++;
+  await flush();
+  assert.equal(requests.length, 1);
+  app.workspaceLocked = false;
+  pending.reject(new Error('Locked'));
+  await flush();
+  assert.equal(store.data.asOf, '2027-01-01');
+  assert.equal(store.error, '');
+  release();
+  app.workspaceLocked = true;
+  setDay('2027-01-02');
+  app.workspaceLocked = false;
+  await flush();
+  assert.equal(requests.length, 2);
+});
 
 test('the selected period advances at midnight, retaining the executor and unfinished dates', async t => {
   const { store, requests, setDay } = fixture(t);

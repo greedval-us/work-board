@@ -87,6 +87,10 @@ async function openItem(item) {
   const generation = app.database?.generation;
   const notification = `${Date.now()}-${++navigationSequence}`;
   const target = notificationLocation(item, notification);
+  if (!target) {
+    actionError.value = 'Неизвестный тип уведомления.';
+    return;
+  }
   navigating.value = true;
   actionError.value = '';
   try {

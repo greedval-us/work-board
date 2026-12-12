@@ -106,9 +106,9 @@ export class CalendarService {
     if (planning) {
       countControls(byDate, this.plans, from, to, planCounts);
     }
-    for (const task of this.tasks.occurrences({ from, to })) {
-      const key = task.completed ? 'completedTasks' : 'tasks';
-      byDate.get(task.date)[key] += 1;
+    for (const { date, completed, total } of this.tasks.occurrenceCounts({ from, to })) {
+      const key = completed ? 'completedTasks' : 'tasks';
+      byDate.get(date)[key] += total;
     }
     return { days };
   }

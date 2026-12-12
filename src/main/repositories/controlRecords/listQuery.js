@@ -1,5 +1,5 @@
 import { INSTRUCTION_STATUS, localDate, normalizeSearch } from '../../../shared/registry.js';
-import { CONTROL_FREQUENCIES, getNextControlCheckpoint, listControlCheckpoints } from '../../../shared/controlSchedule.js';
+import { CONTROL_FREQUENCIES, getNextControlCheckpoint, hasUnmarkedControlCheckpoint } from '../../../shared/controlSchedule.js';
 import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL, instructionDeadlineRange } from '../../database/instructionDeadline.js';
 
 const NEXT_CHECKPOINT_SQL = `next_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL})`;
@@ -22,9 +22,7 @@ function registerCheckpointFunctions(connection) {
     return schedule ? getNextControlCheckpoint(JSON.parse(schedule), deadline) || null : null;
   });
   connection.function('has_unmarked_instruction_checkpoint', { deterministic: true, directOnly: true }, (schedule, deadline, date) => {
-    if (!schedule) return 0;
-    const checkpoints = listControlCheckpoints(JSON.parse(schedule), { from: date, to: date, deadline });
-    return checkpoints.some(checkpoint => checkpoint.scheduled && !checkpoint.mark) ? 1 : 0;
+    return schedule && hasUnmarkedControlCheckpoint(JSON.parse(schedule), date, deadline) ? 1 : 0;
   });
   registeredConnections.add(connection);
 }
@@ -67,8 +65,9 @@ function queryParts({ filters, sort, today, closed }, extraSortColumns) {
   if (closed && filters.checkpoint) {
     clauses.push('0');
   } else if (checkpointDate) {
-    clauses.push(`has_unmarked_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?) = 1`);
-    values.push(checkpointDate);
+    clauses.push("control_schedule <> ''", 'control_date <= ?', `${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} >= ?`,
+      `has_unmarked_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?) = 1`);
+    values.push(checkpointDate, checkpointDate, checkpointDate);
   } else if (overdue) {
     clauses.push('status <> ?', "control_schedule <> ''");
     values.push(INSTRUCTION_STATUS.COMPLETED, today ?? localDate());
@@ -81,9 +80,23 @@ function queryParts({ filters, sort, today, closed }, extraSortColumns) {
   };
 }
 
+// Share the expensive schedule check between the count and page without ranking individual instructions.
+function todayPage(table, query, columns) {
+  return `WITH matched AS MATERIALIZED (
+      SELECT id FROM ${table} ${query.where}
+    ), page AS (
+      SELECT id FROM matched JOIN ${table} USING (id) ${query.order} LIMIT ? OFFSET ?
+    )
+    SELECT ${columns}, group_count
+    FROM (SELECT COUNT(*) AS group_count FROM matched)
+    LEFT JOIN page ON TRUE
+    LEFT JOIN ${table} USING (id)
+    ${query.order}`;
+}
+
 // Rank narrow keys before loading the page's full records. An instruction forms its own group.
 // Materializing the overdue date keeps the JSON calculation shared by the filter, sort and total.
-function rankedSelect({ table, columns, groupColumn = 'id' }, query, pagination) {
+function rankedSelect({ table, groupColumn = 'id' }, query, columns, pagination) {
   const from = `FROM ${table} ${query.where}`;
   const candidates = query.overdue ? `checkpoints AS MATERIALIZED (
     SELECT id, ${NEXT_CHECKPOINT_SQL} AS next_date ${from}
@@ -98,7 +111,7 @@ function rankedSelect({ table, columns, groupColumn = 'id' }, query, pagination)
     ), page_groups AS (
       SELECT * FROM matched_groups ORDER BY first_position ${pagination}
     )
-    SELECT ${columns}, ${query.computedColumns}, group_count
+    SELECT ${columns}, group_count
     FROM (SELECT COUNT(*) AS group_count FROM matched_groups)
     LEFT JOIN page_groups ON TRUE
     LEFT JOIN ordered USING (group_key)
@@ -106,30 +119,37 @@ function rankedSelect({ table, columns, groupColumn = 'id' }, query, pagination)
     ORDER BY first_position, row_position`;
 }
 
-export function controlListQuery(database, request, config) {
-  const { table, columns, groupColumn, extraSortColumns = {} } = config;
+export function controlListQuery(database, request, config, { short = false } = {}) {
+  const { table, groupColumn, extraSortColumns = {} } = config;
   const query = queryParts(request, extraSortColumns);
+  const columns = short ? config.shortColumns : `${config.columns}, ${query.computedColumns}`;
   const connection = database.connection;
   registerCheckpointFunctions(connection);
   const from = `FROM ${table} ${query.where}`;
 
   function formatRow(row) {
-    const item = { ...row, nextCheckpoint: row.nextCheckpoint ?? query.checkpointDate, controlFrequency: row.controlFrequency ?? '' };
+    const item = { ...row };
     delete item.group_count;
+    if (!short) {
+      item.nextCheckpoint ??= query.checkpointDate;
+      item.controlFrequency ??= '';
+    }
     return item;
   }
 
   function read(paged) {
     const pagination = paged ? 'LIMIT ? OFFSET ?' : '';
     const pageValues = paged ? [request.limit, request.offset] : [];
-    if (groupColumn || query.overdue) {
-      const rows = connection.prepare(rankedSelect(config, query, pagination)).all(...query.values, ...pageValues);
+    const todayInstructions = paged && query.checkpointDate && !groupColumn;
+    if (groupColumn || query.overdue || todayInstructions) {
+      const select = todayInstructions ? todayPage(table, query, columns) : rankedSelect(config, query, columns, pagination);
+      const rows = connection.prepare(select).all(...query.values, ...pageValues);
       // The left join preserves the count even when the requested page is empty.
       const items = rows[0].id === null ? [] : rows.map(formatRow);
       return { items, total: rows[0].group_count };
     }
     const total = paged ? connection.prepare(`SELECT COUNT(*) AS total ${from}`).get(...query.values).total : undefined;
-    const select = `SELECT ${columns}, ${query.computedColumns} ${from} ${query.order} ${pagination}`;
+    const select = `SELECT ${columns} ${from} ${query.order} ${pagination}`;
     const items = connection.prepare(select).all(...query.values, ...pageValues).map(formatRow);
     return { items, total };
   }

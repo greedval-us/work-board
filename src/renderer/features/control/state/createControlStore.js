@@ -53,6 +53,10 @@ export function createControlStore({ storeId, app: suppliedApp, service, now = (
       });
     }
 
+    watch(() => app.workspaceLocked, locked => {
+      if (!locked) queueRefresh();
+      else if (list.loading.value) invalidateList();
+    }, { flush: 'sync' });
     watch([() => app.database?.generation, ready, () => app.revision], ([generation, databaseReady], previous) => {
       invalidateList();
       records.cancelRecordRead();

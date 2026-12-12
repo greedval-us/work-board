@@ -3,7 +3,7 @@ import { ValidationError } from '../errors.js';
 import { validateEnum, validateRecord } from '../validation.js';
 import { controlPeriodForDate, isControlPeriodOverridden } from './periods.js';
 import {
-  isValidControlDayOfMonth, isValidControlDayOfWeek, isValidControlMonthOfYear, scheduledDateLookup, supportsControlDayOfMonth,
+  isValidControlDayOfMonth, isValidControlDayOfWeek, isValidControlMonthOfYear, scheduleOriginLookup, supportsControlDayOfMonth,
 } from './recurrence.js';
 
 export const CONTROL_FREQUENCIES = Object.freeze({
@@ -92,7 +92,7 @@ function validateMoves(values, schedule) {
   if (!Array.isArray(values)) throw new ValidationError('Переносы промежуточного контроля: укажите список переносов.');
   const byOrigin = new Map();
   const destinations = new Set();
-  const scheduled = scheduledDateLookup(schedule);
+  const scheduled = scheduleOriginLookup(schedule);
   for (const value of values) {
     const { from, to } = validateRecord(value, 'Перенос промежуточного контроля');
     validateDate(from, 'Исходная дата промежуточного контроля');
@@ -130,11 +130,7 @@ function validateSelectors({ frequency, dayOfMonth, dayOfWeek, monthOfYear }) {
   }
 }
 
-function validateDates({ frequency, firstDate, customDates, periodDates }, controlDate, deadline) {
-  const recurring = frequency && frequency !== 'custom';
-  if (periodDates !== undefined && !recurring) throw new ValidationError('Выберите периодичность для дат контроля по периодам.');
-  if (firstDate !== '' || (recurring && periodDates === undefined)) validateDate(firstDate, 'Первая дата промежуточного контроля');
-  if (recurring && firstDate) checkScheduleBounds(firstDate, controlDate, deadline);
+function validateCustomDates(frequency, customDates) {
   if (!Array.isArray(customDates)) throw new ValidationError('Даты промежуточного контроля: укажите список дат.');
   for (const date of customDates) {
     validateDate(date, 'Дата промежуточного контроля');
@@ -142,10 +138,15 @@ function validateDates({ frequency, firstDate, customDates, periodDates }, contr
   if (frequency === 'custom' && !customDates.length) {
     throw new ValidationError('Укажите хотя бы одну дату промежуточного контроля.');
   }
-  return {
-    firstDate: recurring ? firstDate : '',
-    customDates: frequency ? [...new Set(customDates)].sort() : [],
-  };
+  return frequency ? [...new Set(customDates)].sort() : [];
+}
+
+function validateDates({ frequency, firstDate, customDates, periodDates }, controlDate, deadline) {
+  const recurring = frequency && frequency !== 'custom';
+  if (periodDates !== undefined && !recurring) throw new ValidationError('Выберите периодичность для дат контроля по периодам.');
+  if (firstDate !== '' || (recurring && periodDates === undefined)) validateDate(firstDate, 'Первая дата промежуточного контроля');
+  if (recurring && firstDate) checkScheduleBounds(firstDate, controlDate, deadline);
+  return { firstDate: recurring ? firstDate : '', customDates: validateCustomDates(frequency, customDates) };
 }
 
 export function validateControlSchedule(value = {}, { controlDate, deadline } = {}) {

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
 import { createPinia, disposePinia } from 'pinia';
 import { nextTick, reactive, watch } from 'vue';
+import { createPlanningStore } from '../../src/renderer/features/planning/planningStore.js';
 import { createRegistryStore } from '../../src/renderer/features/registry/state/registryStore.js';
 
 function record(id) {
@@ -218,6 +220,66 @@ test('a checkpoint filter resets to the first page when the local date changes',
   next.resolve({ items: [record(3)], total: 1 });
   assert.equal(await updated, true);
   assert.equal(store.items[0].id, 3);
+});
+
+test('locked checkpoint lists wait for unlock and reload the latest day once with the applied filters', async t => {
+  const pinia = createPinia();
+  t.after(() => disposePinia(pinia));
+  const app = reactive({ database: { ready: true, generation: 1 }, revision: 0, planningEnabled: true });
+  for (const [createStore, checkpoint] of [[createRegistryStore, 'today'], [createPlanningStore, 'overdue']]) {
+    let day = 26;
+    const requests = [];
+    const service = { list: request => {
+      requests.push(request);
+      return { items: [record(day)], total: 100 };
+    } };
+    const store = createStore({ app, service, now: () => new Date(2026, 9, day) })(pinia);
+    store.draftFilters.checkpoint = checkpoint;
+    await store.applyFilters();
+    await store.setPage(2);
+    const release = store.acquire();
+    store.draftFilters.executor = 'Черновик';
+    app.workspaceLocked = true;
+    day++;
+    await store.updateToday();
+    assert.equal(requests.length, 2);
+    assert.equal(store.items[0].id, 26);
+    day++;
+    app.workspaceLocked = false;
+    await flush();
+    await store.updateToday();
+    assert.equal(requests.length, 3);
+    assert.equal(requests.at(-1).today, '2026-10-28');
+    assert.equal(requests.at(-1).filters.checkpoint, checkpoint);
+    assert.equal(requests.at(-1).filters.executor, '');
+    assert.equal(store.draftFilters.executor, 'Черновик');
+    assert.equal(store.page, 1);
+    assert.equal(store.items[0].id, 28);
+    release();
+  }
+});
+
+test('unlocking a hidden checkpoint table does not fetch it until it becomes visible', async t => {
+  let day = 26;
+  const dates = [];
+  const { app, store } = setup(t, { list: ({ today }) => {
+    dates.push(today);
+    return { items: [], total: 0 };
+  } }, () => new Date(2026, 9, day));
+  store.draftFilters.checkpoint = 'today';
+  await store.applyFilters();
+  const release = store.acquire();
+  day++;
+  const pending = store.updateToday();
+  app.workspaceLocked = true;
+  await pending;
+  release();
+  app.workspaceLocked = false;
+  await flush();
+  assert.deepEqual(dates, ['2026-10-26']);
+  t.after(store.acquire());
+  await flush();
+  assert.deepEqual(dates, ['2026-10-26', '2026-10-27']);
 });
 
 test('returning to the registry refreshes a cached checkpoint list for the new local date', async (t) => {

@@ -25,6 +25,7 @@ export function useTaskWorkspace({
   }));
   const result = shallowRef(EMPTY_PAGE);
   let requestedPage = EMPTY_PAGE.page;
+  let deferred = false;
   const tasks = computed(() => result.value.items);
   const loading = shallowRef(false);
   const error = shallowRef('');
@@ -42,6 +43,8 @@ export function useTaskWorkspace({
   async function loadPage(page) {
     if (!canUseDatabase()) return;
     requestedPage = page;
+    deferred = Boolean(app.workspaceLocked);
+    if (deferred) return;
     const payload = { generation: generation.value, ...query.value, page };
     const key = requestKey(page);
     const ticket = requests.issue(key);
@@ -51,6 +54,7 @@ export function useTaskWorkspace({
     error.value = '';
     try {
       return await requests.run(key, async accepts => {
+        if (!accepts() || !matches()) return;
         const response = await service.listTasks(payload);
         if (accepts() && matches()) {
           requestedPage = response.page;
@@ -71,11 +75,24 @@ export function useTaskWorkspace({
 
   function resetList() {
     requests.invalidate();
+    deferred = false;
     requestedPage = EMPTY_PAGE.page;
     result.value = EMPTY_PAGE;
     loading.value = false;
     error.value = '';
   }
+
+  watch(() => app.workspaceLocked, locked => {
+    if (!locked) {
+      // Updating the agenda date can itself start the pending read.
+      today.value = localDate(now());
+      if (deferred) void refresh();
+    } else if (loading.value) {
+      requests.invalidate();
+      loading.value = false;
+      deferred = true;
+    }
+  }, { flush: 'sync' });
 
   watch([ready, generation, () => app.databaseSwitching, query, () => app.revision], (state, previous) => {
     const [available, source, switching, selection] = state;

@@ -85,6 +85,18 @@ test('checkpoint navigation includes its date and a new token before marking it 
   assert.notEqual(calls[2][1].query.notification, firstToken);
 });
 
+test('an unknown reminder kind cannot open an unrelated instruction or mark itself read', async t => {
+  const { element, calls, root } = await mountCenter(t, {
+    items: [{ id: 'future:4', kind: 'future', recordId: 4, date: '2026-11-12', title: 'Срок', unread: true }],
+  });
+  await element('toggle').props.onClick();
+  await nextTick();
+  await element('open-item').props.onClick();
+  await nextTick();
+  assert.deepEqual(calls, []);
+  assert.ok(find(root, node => node.props?.role === 'alert'));
+});
+
 test('cancelled navigation keeps the panel open and reminders unread', async t => {
   const { element, calls } = await mountCenter(t, { navigationResult: { type: 4 } });
   await element('toggle').props.onClick();

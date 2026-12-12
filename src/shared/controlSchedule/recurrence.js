@@ -91,17 +91,20 @@ export function* scheduledDates(schedule, from, to) {
   yield* manualDates.slice(manualIndex);
 }
 
-// Index manual dates once per operation, only if a move needs checking.
-export function scheduledDateLookup(schedule, deadline) {
-  const end = isDate(deadline) ? deadline : undefined;
+// A manual entry survives a move inside the new bounds. Generated origins
+// only exist while their recurrence still reaches that date.
+export function scheduleOriginLookup(schedule, recurrenceDeadline) {
+  const end = isDate(recurrenceDeadline) ? recurrenceDeadline : undefined;
   let manual;
   return date => {
-    if (!schedule.frequency || !isDate(date) || (end && date > end)) return false;
+    if (!schedule.frequency || !isDate(date)) return false;
     manual ??= new Set(Array.isArray(schedule.customDates) ? schedule.customDates : []);
-    return manual.has(date) || !recurringDates(schedule, date, date).next().done;
+    if (manual.has(date)) return true;
+    return (!end || date <= end) && !recurringDates(schedule, date, date).next().done;
   };
 }
 
 export function isScheduledDate(schedule, date, deadline) {
-  return scheduledDateLookup(schedule, deadline)(date);
+  if (isDate(deadline) && date > deadline) return false;
+  return scheduleOriginLookup(schedule)(date);
 }
