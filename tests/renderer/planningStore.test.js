@@ -35,6 +35,22 @@ test('the plan editor creates its whole batch in one call and updates a selected
   assert.equal(app.revision, 2);
 });
 
+test('editing a plan row compares the selected row, including its schedule and plan-only fields', async t => {
+  let request;
+  const { store } = setup(t, { update: payload => { request = structuredClone(payload); } });
+  const original = {
+    id: 9, createdAt: '2026-11-03T12:00:00.000Z', closedAt: null, planItem: '1', activity: 'Акт',
+    controlSchedule: { frequency: 'custom', firstDate: '', customDates: ['2026-11-08'], marks: [] },
+  };
+  const controlSchedule = { ...original.controlSchedule, marks: [{ date: '2026-11-08', text: 'Готово' }] };
+  const data = [{ planItem: '1', activity: '', controlSchedule }];
+  assert.equal(await store.saveRecord({ id: 9, data, original, generation: 1 }), true);
+  assert.deepEqual(request, {
+    id: 9, generation: 1, data: { activity: '', controlSchedule },
+    expected: { createdAt: original.createdAt, closedAt: null, activity: 'Акт', controlSchedule: original.controlSchedule },
+  });
+});
+
 test('planning loads only enabled databases and discards late results from the previous database', async t => {
   const old = Promise.withResolvers();
   const calls = [];

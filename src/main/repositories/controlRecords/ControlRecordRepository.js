@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { validateId, validateRecord } from '../../../shared/validation.js';
 import { normalizeSearch, REGISTRY_REPORT_TYPE } from '../../../shared/registry.js';
 import { AppError } from '../../errors/AppError.js';
@@ -11,6 +12,14 @@ const CONTROL_OPTION_COLUMNS = Object.freeze({
   source: ['source'],
   executor: ['executor', 'executor_search'],
 });
+
+function checkOriginalFields(existing, changes, expected) {
+  validateRecord(expected, 'Исходные данные записи');
+  const keys = ['createdAt', 'closedAt', ...Object.keys(changes)];
+  if (keys.some(key => !Object.hasOwn(expected, key) || !isDeepStrictEqual(existing[key], expected[key]))) {
+    throw new AppError('Запись была изменена после открытия карточки. Скопируйте свои правки и откройте карточку заново.');
+  }
+}
 
 export class ControlRecordRepository {
   // SQL identifiers and mappings are fixed by each repository at construction.
@@ -73,11 +82,13 @@ export class ControlRecordRepository {
     return this.get(Number(result.lastInsertRowid));
   }
 
-  update(id, changes) {
+  update(id, changes, expected) {
     const { validate, toRecord, table, notFound } = this.config;
     const existing = this.get(id);
     if (!existing) throw new AppError(notFound, 'NOT_FOUND');
     validateRecord(changes, 'Изменения записи');
+    if (expected !== undefined) checkOriginalFields(existing, changes, expected);
+    if (!Object.keys(changes).length) return existing;
     const data = validate({ ...existing, ...changes }, existing);
     const record = { ...toRecord(data), updated_at: new Date().toISOString() };
     const assignments = Object.keys(record).map(column => `${column} = ?`).join(', ');

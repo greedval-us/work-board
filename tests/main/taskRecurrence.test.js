@@ -106,6 +106,24 @@ test('task pages filter the effective occurrence of each series and keep month r
   assert.deepEqual(month.items, [one, tasks.get(weekly.id, '2026-11-23'), tasks.get(weekly.id, '2026-11-30')]);
 });
 
+test('status filters require an occurrence view while stored series remain available without filtering', t => {
+  const { tasks } = fixture(t);
+  const date = '2026-12-12';
+  const series = tasks.create({ title: 'Готово', date, recurrence: { frequency: 'custom' }, completed: true });
+  const occurrence = tasks.get(series.id, date);
+  assert.equal(occurrence.completed, true);
+  for (const view of [{}, { from: date, to: date }]) {
+    for (const status of ['open', 'completed']) {
+      assert.throws(() => tasks.list({ ...view, status }), { code: 'VALIDATION' });
+      assert.throws(() => tasks.list({ ...view, status, page: 1 }), { code: 'VALIDATION' });
+    }
+    assert.deepEqual(tasks.list(view), [series]);
+    assert.deepEqual(tasks.list({ ...view, status: 'all', page: 1 }).items, [series]);
+  }
+  assert.deepEqual(tasks.list({ agendaDate: date, status: 'completed', page: 1 }).items, [occurrence]);
+  assert.deepEqual(tasks.list({ month: '2026-12', status: 'open' }), []);
+});
+
 test('task pages bound the IPC reply, clamp the last page and preserve unpaged reads', t => {
   const { tasks } = fixture(t);
   const agendaDate = '2026-11-16';

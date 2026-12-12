@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { app, dialog, ipcMain, Menu, Tray } from 'electron';
@@ -21,6 +21,7 @@ const seed = new DatabaseService({ filePath });
 seed.open(); new DatabaseLocation({ userData, database: seed }).save(filePath); seed.close();
 const output = process.env.WORK_BOARD_SMOKE_OUTPUT ?? path.join(PROJECT_ROOT, 'output'); mkdirSync(output, { recursive: true });
 const wake = new EventEmitter();
+const delivery = new EventEmitter();
 const notifications = [];
 const errors = [];
 let clockOffset = 0;
@@ -45,7 +46,11 @@ const runtime = startDesktopApplication({ app, dialog, ipcMain, createWindow,
     isSupported: () => true, powerMonitor: wake,
     createNotification: options => {
       const native = new EventEmitter(); native.options = options;
-      native.show = () => { native.state = { visible: runtime.getWindow().isVisible(), minimized: runtime.getWindow().isMinimized() }; native.emit('show'); };
+      native.show = () => {
+        native.state = { visible: runtime.getWindow().isVisible(), minimized: runtime.getWindow().isMinimized() };
+        native.emit('show');
+        delivery.emit('shown', native);
+      };
       native.close = () => { native.closed = true; native.emit('close'); };
       notifications.push(native); return native;
     },
@@ -62,7 +67,9 @@ void runtime.ready.then(async () => {
   assert.equal(tray.isDestroyed(), false);
   window.minimize();
   await new Promise(resolve => setTimeout(resolve, 100));
+  const taskShown = once(delivery, 'shown');
   await api('tasks', 'create', { generation, data: { title: 'Срок при свёрнутом окне', date: localDate() } });
+  await taskShown;
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].state.minimized, true);
   assert.ok((await api('notifications', 'list', { generation })).items.every(item => !item.popupPending && item.unread));
@@ -132,11 +139,12 @@ void runtime.ready.then(async () => {
   await js("document.querySelector('[name=planning-enabled]').click()");
   await wait("Boolean(document.querySelector('a[href=\"#/planning-control\"]'))");
   const planDate = localDate();
+  const planShown = once(delivery, 'shown');
   const [plan] = await api('plans', 'create', { generation, rows: [{
     title: 'Годовой план', planItem: 'Проверка склада', instructionNumber: 'П-12', executor: 'Отдел',
     controlDate: planDate, deadline: planDate, controlSchedule: { frequency: 'custom', customDates: [planDate] },
   }] });
-  const planNotification = notifications.at(-1);
+  const [planNotification] = await planShown;
   assert.notEqual(planNotification, privateNotification);
   planNotification.emit('click');
   await wait("document.querySelector('.notification-panel')?.textContent.includes('Проверка склада')");

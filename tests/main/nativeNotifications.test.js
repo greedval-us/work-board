@@ -80,6 +80,24 @@ function fixture(t, { supported = true, ready = true, locked = false, hidePrevie
   return { database, directory, firstPath, tasks, task, plans, settings, service, clock, shown, opened, errors, powerMonitor, scheduler, setLocked };
 }
 
+test('writes coalesce into a later notification check and shutdown cancels pending work', t => {
+  const f = fixture(t);
+  f.scheduler.start();
+  const reads = t.mock.method(f.service, 'list');
+  f.task();
+  f.scheduler.requestCheck();
+  f.task({ title: 'Второй документ' });
+  f.scheduler.requestCheck();
+  assert.equal(reads.mock.callCount(), 0);
+  f.clock.advance(0);
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(f.shown.length, 1);
+  assert.match(f.shown[0].options.body, /Второй документ/);
+  f.scheduler.requestCheck();
+  f.scheduler.stop();
+  assert.equal(f.clock.jobs.size, 0);
+});
+
 test('system delivery follows the planning switch and removes a disabled plan from Windows notifications', t => {
   const f = fixture(t);
   f.plans.create({ title: 'Проверки', planItem: 'Аудит склада', controlDate: '2026-11-01',

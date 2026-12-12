@@ -22,16 +22,24 @@ function taskPage({ total, hasSeries, read }, requested) {
   return { items, total, page, pageCount, hasSeries };
 }
 
-function validateListRequest(request) {
-  if (!request || typeof request !== 'object' || Array.isArray(request)) throw new ValidationError('Некорректный запрос задач.');
-  const { page, status = 'all', agendaDate, month, from, to } = request;
-  validateEnum(status, TASK_STATUS_FILTERS, 'Статус задач');
-  if (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) throw new ValidationError('Некорректная страница задач.');
-  if ((agendaDate !== undefined || month !== undefined)
-    && (from !== undefined || to !== undefined || (agendaDate !== undefined && month !== undefined))) {
+function validateListView({ agendaDate, month, from, to }, status) {
+  if (agendaDate === undefined && month === undefined) {
+    // Stored series have no completion of their own, even with a date range.
+    if (status !== 'all') throw new ValidationError('Чтобы отфильтровать задачи по выполнению, укажите дату списка или месяц.');
+    return;
+  }
+  if (from !== undefined || to !== undefined || (agendaDate !== undefined && month !== undefined)) {
     throw new ValidationError('Выберите один режим просмотра задач.');
   }
   if (agendaDate !== undefined) validateDate(agendaDate, 'Дата списка задач');
+}
+
+function validateListRequest(request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw new ValidationError('Некорректный запрос задач.');
+  const { page, status = 'all' } = request;
+  validateEnum(status, TASK_STATUS_FILTERS, 'Статус задач');
+  if (page !== undefined && (!Number.isSafeInteger(page) || page < 1)) throw new ValidationError('Некорректная страница задач.');
+  validateListView(request, status);
 }
 
 function monthRange(month) {

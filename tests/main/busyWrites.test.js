@@ -12,7 +12,7 @@ import { AppError } from '../../src/main/errors/AppError.js';
 import { guardDatabaseRequest } from '../../src/main/ipc/guardDatabaseRequest.js';
 import { registerIpcHandlers } from '../../src/main/ipc/registerIpcHandlers.js';
 import { PlanningService } from '../../src/main/services/PlanningService.js';
-import { RecordService } from '../../src/main/services/RecordService.js';
+import { RecordService, TaskService } from '../../src/main/services/RecordService.js';
 import { IPC_CHANNELS as channels } from '../../src/shared/ipc/channels.js';
 
 function register(channel, request, options = {}) {
@@ -86,7 +86,7 @@ test('a later task update cannot overtake a waiting update after the external lo
   const writes = [];
   let locked = true;
   const connection = { exec() { if (locked) throw busy(); } };
-  const service = new RecordService({
+  const service = new TaskService({
     database: { transaction: operation => runTransaction(connection, operation) },
     repository: { update: (id, data) => { writes.push([id, data.title]); return data.title; } },
   });

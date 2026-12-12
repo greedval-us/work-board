@@ -89,6 +89,17 @@ test('a late read from the previous database cannot replace the new database res
   assert.equal(state.loading.value, false);
 });
 
+test('editing an instruction sends only changed fields and their original values', async t => {
+  const { state, requests } = setup(t);
+  await state.openRecord(7);
+  assert.equal(await state.saveRecord({ ...row(7), summary: '' }), true);
+  const [, request] = requests.find(([type]) => type === 'update');
+  assert.deepEqual(structuredClone(request), {
+    id: 7, generation: 1, data: { summary: '' },
+    expected: { createdAt: row().createdAt, closedAt: null, summary: row().summary },
+  });
+});
+
 test('failed save retains the open record and reports error without publishing a revision', async (t) => {
   const { app, state } = setup(t, { update: async () => { throw new DesktopError('VALIDATION', 'Проверьте исполнителя'); } });
   await state.openRecord(1);

@@ -1,11 +1,13 @@
 import { INSTRUCTION_COLUMNS } from '../../../../shared/registry.js';
 import { createControlStore } from '../../control/state/createControlStore.js';
+import { controlUpdate } from '../../control/recordDraft.js';
 import { snapshotInstruction } from '../instructionDraft.js';
 import { registryService } from '../RegistryService.js';
 
-function persist(service, { id, values, generation }) {
+function persist(service, request) {
+  const { id, values, generation } = request;
   const data = snapshotInstruction(values);
-  return id ? service.update({ id, data, generation }) : service.create({ data, generation });
+  return id ? service.update(controlUpdate(request, data)) : service.create({ data, generation });
 }
 
 export function createRegistryStore({ app, service = registryService, now, closed = false } = {}) {

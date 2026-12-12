@@ -47,7 +47,9 @@ export function useControlWorkspace(app, store, { closed = false, yearCalendar }
   async function saveRecord(data) {
     if (!selected.value || !isCurrent(selectedGeneration)) return false;
     const version = recordVersion;
-    const saved = await store.saveRecord({ id: selected.value.id, data, generation: selectedGeneration });
+    const saved = await store.saveRecord({
+      id: selected.value.id, data, original: selected.value, generation: selectedGeneration,
+    });
     if (saved && active && version === recordVersion) closeRecord();
     return saved;
   }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { effectScope, nextTick, reactive } from 'vue';
 import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import { useCalendar } from '../../src/renderer/features/calendar/useCalendar.js';
@@ -39,6 +40,7 @@ test('late calendar responses from a previous database cannot replace current da
     day: ({ generation }) => generation === 1 ? oldDay.promise : Promise.resolve({ instructions: [{ id: 22 }], tasks: [], checkpoints: [checkpoint] }),
   };
   const { app, calendar } = setup(t, service);
+  await nextTick();
   app.database = { ready: true, generation: 2 };
   await calendar.refresh();
   oldMonth.resolve({ days: [{ date: '2026-10-23', controls: 99 }] });
@@ -139,6 +141,7 @@ test('removing the active database clears both lists and late failures stay hidd
     month: async () => ({ days: [{ date: '2026-10-23', tasks: 1 }] }),
     day: () => oldDay.promise,
   });
+  await nextTick();
   app.database = { ready: false, generation: 2 };
   await nextTick();
   oldDay.reject(new Error('old database failure'));
@@ -226,6 +229,91 @@ test('an inactive calendar invalidates on revision and fetches once when reopene
   assert.equal(dayCalls, 2);
 });
 
+test('a locked calendar defers revisions and reads only the latest selection on unlock', async t => {
+  const months = [];
+  const dates = [];
+  const { app, store } = setup(t, {
+    month: ({ month }) => { months.push(month); return { days: [{ month }] }; },
+    day: ({ date }) => { dates.push(date); return { tasks: [{ date }] }; },
+  });
+  await store.refresh();
+  app.workspaceLocked = true;
+  app.touchData();
+  store.selectDate('2026-11-05');
+  await nextTick();
+  app.touchData();
+  await store.refresh();
+  assert.deepEqual(months, ['2026-10']);
+  assert.deepEqual(dates, ['2026-10-23']);
+  assert.equal(store.monthLoading || store.dayLoading, false);
+  app.workspaceLocked = false;
+  await setImmediate();
+  assert.deepEqual(months, ['2026-10', '2026-11']);
+  assert.deepEqual(dates, ['2026-10-23', '2026-11-05']);
+  assert.deepEqual(store.monthDays, [{ month: '2026-11' }]);
+  assert.deepEqual(store.tasks, [{ date: '2026-11-05' }]);
+});
+
+test('unlock retries interrupted reads and rejects stale results for the same calendar selection', async t => {
+  const month = Promise.withResolvers();
+  const day = Promise.withResolvers();
+  let monthCalls = 0;
+  let dayCalls = 0;
+  const { app, store } = setup(t, {
+    month: () => ++monthCalls === 2 ? month.promise : { days: [{ tasks: monthCalls }] },
+    day: () => ++dayCalls === 2 ? day.promise : { tasks: [{ id: dayCalls }] },
+  });
+  await store.refresh();
+  const pending = [store.fetchMonth({ force: true }), store.fetchDay({ force: true })];
+  await nextTick();
+  app.workspaceLocked = true;
+  assert.equal(store.monthLoading || store.dayLoading, false);
+  app.workspaceLocked = false;
+  await nextTick();
+  assert.equal(monthCalls, 3);
+  assert.equal(dayCalls, 3);
+  month.resolve({ days: [{ tasks: 2 }] });
+  day.reject(new DesktopError('APPLICATION_LOCKED'));
+  await Promise.all(pending);
+  assert.equal(store.monthDays[0].tasks, 3);
+  assert.equal(store.tasks[0].id, 3);
+  assert.equal(store.dayError, '');
+});
+
+test('a forced day refresh requested while locked leaves the fresh month cached', async t => {
+  let monthCalls = 0;
+  let dayCalls = 0;
+  const { app, store } = setup(t, {
+    month: () => { monthCalls++; return { days: [] }; },
+    day: () => ({ tasks: [{ id: ++dayCalls }] }),
+  });
+  await store.refresh();
+  app.workspaceLocked = true;
+  await store.fetchDay({ force: true });
+  assert.equal(dayCalls, 1);
+  app.workspaceLocked = false;
+  await setImmediate();
+  assert.equal(monthCalls, 1);
+  assert.equal(store.tasks[0].id, 2);
+});
+
+test('locking before dispatch skips queued IPC and unlocking an inactive calendar waits for remount', async t => {
+  let calls = 0;
+  const { app, scope, mount } = setup(t, {
+    month: () => { calls++; return { days: [] }; },
+    day: () => { calls++; return { tasks: [] }; },
+  });
+  app.workspaceLocked = true;
+  await nextTick();
+  assert.equal(calls, 0);
+  scope.stop();
+  app.workspaceLocked = false;
+  await nextTick();
+  assert.equal(calls, 0);
+  await mount().calendar.refresh();
+  assert.equal(calls, 2);
+});
+
 test('a pending old revision cannot replace the refreshed calendar or poison remount', async (t) => {
   const oldMonth = Promise.withResolvers();
   const oldDay = Promise.withResolvers();
@@ -235,6 +323,7 @@ test('a pending old revision cannot replace the refreshed calendar or poison rem
     month: () => ++monthCalls === 1 ? oldMonth.promise : Promise.resolve({ days: [{ date: '2026-10-23', tasks: 2 }] }),
     day: () => ++dayCalls === 1 ? oldDay.promise : Promise.resolve({ instructions: [], tasks: [{ id: 2 }] }),
   });
+  await nextTick();
   app.touchData();
   await calendar.refresh();
   oldMonth.resolve({ days: [{ date: '2026-10-23', tasks: 99 }] });
@@ -333,6 +422,41 @@ test('returning to a pending date reuses its request and accepts it as the curre
   await calendar.fetchDay();
   assert.equal(dayCalls, 2);
   assert.equal(calendar.tasks.value[0].id, 23);
+});
+
+test('returning to the first day after queuing another read reuses the first request', async t => {
+  const dates = [];
+  const { store } = setup(t, {
+    month: () => ({ days: [] }),
+    day: ({ date }) => { dates.push(date); return { tasks: [{ date }] }; },
+  });
+  store.selectDate('2026-10-24');
+  const second = store.fetchDay();
+  await Promise.resolve();
+  store.selectDate('2026-10-23');
+  await Promise.all([second, store.fetchDay()]);
+  await setImmediate();
+  assert.deepEqual(dates, ['2026-10-23', '2026-10-24']);
+  assert.deepEqual(store.tasks, [{ date: '2026-10-23' }]);
+  assert.equal(store.dayError, '');
+  assert.equal(store.dayLoading, false);
+});
+
+test('returning while the first response is settling restores that day from the shared read', async t => {
+  const dates = [];
+  const { store } = setup(t, {
+    month: () => ({ days: [] }),
+    day: ({ date }) => { dates.push(date); return { tasks: [{ date }] }; },
+  });
+  store.selectDate('2026-10-24');
+  await Promise.resolve();
+  store.selectDate('2026-10-23');
+  await setImmediate();
+  assert.deepEqual(dates, ['2026-10-23', '2026-10-24']);
+  assert.deepEqual(store.tasks, [{ date: '2026-10-23' }]);
+  assert.equal(store.dayLoading, false);
+  await store.refresh();
+  assert.equal(dates.length, 2);
 });
 
 test('request payloads retain the query captured before an immediate navigation', async (t) => {

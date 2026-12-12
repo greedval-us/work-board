@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { DatabaseService } from '../../src/main/database/DatabaseService.js';
 import { migrate, migrations } from '../../src/main/database/migrations.js';
+import { readDatabaseAppearance } from '../../src/main/desktop/startupAppearance.js';
 import { InstructionRepository } from '../../src/main/repositories/InstructionRepository.js';
 import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 import { SettingsRepository } from '../../src/main/repositories/SettingsRepository.js';
@@ -79,6 +80,25 @@ test('system theme is preserved when the database reopens', (t) => {
   database.close();
   database.open();
   assert.equal(settings.get().theme, 'system');
+});
+
+test('an unknown stored theme falls back on startup and normal reads without changing the database', t => {
+  const { database } = fixture(t);
+  database.open();
+  const settings = settingsFor(database);
+  settings.setAppearanceStyle('gzhel');
+  settings.setPlanningEnabled(true);
+  database.connection.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('theme', 'unknown');
+  database.close();
+  database.open();
+
+  const appearance = { theme: defaultSettings.theme, appearanceStyle: 'gzhel' };
+  assert.deepEqual(readDatabaseAppearance(database.connection), appearance);
+  assert.deepEqual(settings.get(), { ...defaultSettings, ...appearance, planningEnabled: true });
+  assert.throws(() => settings.setTheme('unknown'), { code: 'VALIDATION' });
+  assert.throws(() => new SettingsRepository(database).saveAppearance({ theme: 'unknown' }), { code: 'VALIDATION' });
+  assert.equal(database.connection.prepare("SELECT value FROM app_settings WHERE key = 'theme'").get().value, 'unknown');
+  assert.equal(settings.setTheme('dark').theme, 'dark');
 });
 
 test('appearance styles persist independently of color mode and default to standard in older databases', (t) => {

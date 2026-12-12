@@ -15,6 +15,7 @@ export class NativeNotificationScheduler {
   #running = false;
   #checking = false;
   #interval = null;
+  #queuedCheck = null;
   #scope = null;
   #lastCheck = null;
   #dispatcher;
@@ -52,6 +53,7 @@ export class NativeNotificationScheduler {
 
   stop() {
     this.#running = false;
+    this.#cancelQueuedCheck();
     if (this.#interval !== null) this.timers.clearInterval(this.#interval);
     this.#interval = null;
     this.powerMonitor?.removeListener('resume', this.#wake);
@@ -65,12 +67,24 @@ export class NativeNotificationScheduler {
     this.check();
   }
 
+  // Let IPC return the committed write first. A burst of writes needs one fresh scan.
+  requestCheck() {
+    if (!this.#running || this.#queuedCheck !== null) return;
+    this.#queuedCheck = this.timers.setTimeout(() => this.check(), 0);
+  }
+
+  #cancelQueuedCheck() {
+    if (this.#queuedCheck !== null) this.timers.clearTimeout(this.#queuedCheck);
+    this.#queuedCheck = null;
+  }
+
   #unchanged({ generation, today, external, local }) {
     const last = this.#lastCheck;
     return last?.generation === generation && last.today === today && last.external === external && last.local === local;
   }
 
   check() {
+    this.#cancelQueuedCheck();
     if (!this.#running || this.#checking) return;
     this.#checking = true;
     try {

@@ -15,7 +15,7 @@ import { PlanningService } from './services/PlanningService.js';
 import { ControlCardExportService } from './services/ControlCardExportService.js';
 import { IPCManager } from './ipc/IPCManager.js';
 import { AnalyticsService } from './services/AnalyticsService.js';
-import { RecordService } from './services/RecordService.js';
+import { RecordService, TaskService } from './services/RecordService.js';
 import { rethrowAfterCleanup, runCleanup } from './errors/cleanup.js';
 import { ENTITY_TYPES } from '../shared/constants/entities.js';
 import { AnalyticsRepository } from './repositories/AnalyticsRepository.js';
@@ -75,7 +75,7 @@ export function createApplicationServices({ app, ipcMain, dialog, getWindow, ope
     const recordServices = {
       [ENTITY_TYPES.INSTRUCTIONS]: new RecordService({ database, repository: instructions }),
       [ENTITY_TYPES.PLANS]: new PlanningService({ database, repository: plans }),
-      [ENTITY_TYPES.TASKS]: new RecordService({ database, repository: tasks }),
+      [ENTITY_TYPES.TASKS]: new TaskService({ database, repository: tasks }),
     };
     const exportOptions = { database, dialog, getWindow, openPath, assertUnlocked };
     ipc = new IPCManager({
@@ -91,7 +91,7 @@ export function createApplicationServices({ app, ipcMain, dialog, getWindow, ope
       exportService: new ExcelExportService({ ...exportOptions, repository: instructions }),
       planExport: new ExcelExportService({ ...exportOptions, repository: plans, report: PLANNING_REPORT }),
       controlCardExport: new ControlCardExportService({ database, instructions, settings, dialog, getWindow, openPath, assertUnlocked }),
-      getWindow, logger, onDataChanged: () => reminderScheduler?.check(), onAppearanceChanged: () => appearance.refresh(),
+      getWindow, logger, onDataChanged: () => reminderScheduler?.requestCheck(), onAppearanceChanged: () => appearance.refresh(),
     });
     ipc.init();
   } catch (cause) {
