@@ -1,5 +1,6 @@
 import { daysInMonth, instructionDeadline, validateDate, ValidationError } from '../../shared/registry.js';
 import { ISO_MONTH_PATTERN } from '../../shared/constants/dates.js';
+import { MAX_YEAR, MIN_YEAR } from '../../shared/dates.js';
 import { INSTRUCTION_STATUS } from '../../shared/constants/registry.js';
 import { listControlCheckpoints } from '../../shared/controlSchedule.js';
 
@@ -13,7 +14,7 @@ function deadlines(repository, from, to) {
 }
 
 function* checkpoints(repository, from, to) {
-  for (const record of repository.scheduledForCalendar()) {
+  for (const record of repository.scheduledForCalendar({ from, to })) {
     const { id, title, instructionNumber, executor, controlSchedule } = record;
     const identity = Object.hasOwn(record, 'planItem')
       ? { planId: id, planItem: record.planItem, activity: record.activity }
@@ -50,7 +51,9 @@ export class CalendarService {
     const { section, year, closed } = request ?? {};
     if (section !== 'instructions' && section !== 'plans') throw new ValidationError('Выберите раздел контроля.');
     if (typeof closed !== 'boolean') throw new ValidationError('Выберите активный или закрытый контроль.');
-    if (!Number.isInteger(year) || year < 1 || year > 9999) throw new ValidationError('Выберите год от 1 до 9999.');
+    if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR) {
+      throw new ValidationError(`Выберите год от ${MIN_YEAR} до ${MAX_YEAR}.`);
+    }
     if (section === 'plans' && !this.isPlanningEnabled()) return { events: [] };
 
     const prefix = String(year).padStart(4, '0');

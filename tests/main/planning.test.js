@@ -105,3 +105,46 @@ test('pagination returns complete signature groups across batches, and filters a
   assert.equal(filtered.total, 1);
   assert.deepEqual(filtered.items.map(item => item.id), [last.id]);
 });
+
+test('ordinary plan pages compute display checkpoints only for their own group members', t => {
+  const { database, plans } = fixture(t);
+  const { connection } = database;
+  const register = connection.function.bind(connection);
+  const computed = [];
+  t.mock.method(connection, 'function', (name, options, fn) => {
+    if (name !== 'next_instruction_checkpoint') return register(name, options, fn);
+    return register(name, options, (schedule, deadline) => {
+      const date = fn(schedule, deadline);
+      computed.push(date);
+      return date;
+    });
+  });
+  plans.create({ rows: ['А', 'Б', 'А', 'В'].map((number, index) => row(number, String(index),
+    { controlSchedule: { frequency: 'custom', customDates: [`2026-11-0${index + 1}`] } })) });
+  const page = plans.list({ limit: 1, offset: 1 });
+  assert.deepEqual(page.items.map(item => item.nextCheckpoint), ['2026-11-03', '2026-11-01']);
+  assert.deepEqual(computed.sort(), ['2026-11-01', '2026-11-03']);
+});
+
+test('computed sorts rank whole plan groups and apply checkpoint filters before grouping', t => {
+  const { plans, repository } = fixture(t);
+  const today = '2026-11-15';
+  const [monthly, weekly, custom, blank] = plans.create({ rows: [
+    row('А', '1', { controlSchedule: { frequency: 'monthly', firstDate: '2026-11-21' } }),
+    row('Б', '2', { controlSchedule: { frequency: 'weekly', firstDate: today } }),
+    row('А', '3', { controlSchedule: { frequency: 'custom', customDates: ['2026-11-11', today] } }),
+    row('В', '4'),
+  ] });
+  const byDate = { sort: { field: 'nextCheckpoint', direction: 'asc' }, limit: 1 };
+  const byFrequency = { sort: { field: 'controlFrequency', direction: 'asc' }, limit: 1 };
+  assert.deepEqual(plans.list(byDate).items.map(item => item.id), [custom.id, monthly.id]);
+  assert.deepEqual(repository.all(byDate).map(item => item.id), [custom.id, monthly.id, weekly.id, blank.id]);
+  assert.deepEqual(plans.list({ ...byFrequency, offset: 1 }).items.map(item => item.id), [monthly.id, custom.id]);
+  assert.deepEqual(repository.all(byFrequency).map(item => item.id), [weekly.id, monthly.id, custom.id, blank.id]);
+  const filtered = plans.list({ ...byDate, filters: { checkpoint: 'today', executor: 'Иван' }, today, offset: 1 });
+  assert.equal(filtered.total, 2);
+  assert.deepEqual(filtered.items.map(item => [item.id, item.nextCheckpoint]), [[custom.id, today]]);
+  for (const item of [monthly, weekly, custom]) plans.closeControl({ id: item.id });
+  assert.deepEqual(plans.list({ ...byDate, closed: true }).items.map(item => [item.id, item.nextCheckpoint]),
+    [[monthly.id, ''], [custom.id, '']]);
+});

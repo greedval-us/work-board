@@ -4,7 +4,8 @@ import { errorMessage } from '../../infrastructure/errorMessage.js';
 import { createRequestChannel } from '../../infrastructure/requestScope.js';
 import { notificationService } from './NotificationService.js';
 import { useAppStore } from '../../app/appStore.js';
-import { isPlanNotification, notificationKey, notificationReference } from '../../../shared/notificationReference.js';
+import { isPlanNotification, notificationReference } from '../../../shared/notificationReference.js';
+import { useNotificationPopup } from './useNotificationPopup.js';
 
 export function createNotificationsStore({
   id = 'notifications', getApp = useAppStore, service = notificationService,
@@ -20,7 +21,7 @@ export function createNotificationsStore({
     const delivery = shallowRef({ mode: 'in-app', error: '' });
     const error = computed(() => requestError.value || delivery.value.error);
     const openRequest = shallowRef(0);
-    const popup = shallowRef(null);
+    const popups = useNotificationPopup(acknowledge);
     const pendingWrites = shallowRef(0);
     const saving = computed(() => pendingWrites.value > 0);
     const unreadCount = computed(() => items.value.filter(item => item.unread).length);
@@ -29,11 +30,9 @@ export function createNotificationsStore({
     const available = computed(() => ready.value && !paused.value);
     const generation = computed(() => app.database?.generation);
     const requests = createRequestChannel();
-    const shown = new Set();
     let queue = Promise.resolve();
     let disposed = false;
     let consumers = 0;
-    let popupWrite = false;
     let pendingSystemGeneration = null;
     let lockVersion = 0;
     const keyFor = () => JSON.stringify([generation.value, app.revision, lockVersion]);
@@ -41,17 +40,12 @@ export function createNotificationsStore({
 
     function setVisibleItems(next) {
       items.value = app.planningEnabled ? next : next.filter(item => !isPlanNotification(item.kind));
-      const active = new Map(items.value.map(item => [notificationKey(item), item]));
-      for (const key of shown) if (!active.has(key)) shown.delete(key);
-      if (popup.value) {
-        const remaining = popup.value.items.map(item => active.get(notificationKey(item))).filter(Boolean);
-        popup.value = remaining.length ? { items: remaining } : null;
-      }
+      popups.retain(items.value);
     }
 
     function applySnapshot(value) {
       delivery.value = value.delivery ?? { mode: 'in-app', error: '' };
-      if (delivery.value.mode === 'system') popup.value = null;
+      if (delivery.value.mode === 'system') popups.dismissPopup();
       today.value = value.today;
       setVisibleItems(value.items);
     }
@@ -84,22 +78,6 @@ export function createNotificationsStore({
       return operation;
     }
 
-    function offerPopup() {
-      if (delivery.value.mode === 'system' || !canShowPopup()) return;
-      const pending = items.value.filter(item => item.popupPending);
-      const fresh = pending.filter(item => !shown.has(notificationKey(item)));
-      if (fresh.length) {
-        for (const item of fresh) shown.add(notificationKey(item));
-        popup.value = { items: [...(popup.value?.items ?? []), ...fresh] };
-      }
-      // Retry a failed receipt on the next refresh without presenting it again.
-      const announced = pending.filter(item => shown.has(notificationKey(item)));
-      if (announced.length && !popupWrite) {
-        popupWrite = true;
-        void acknowledge(announced, { popup: true }).finally(() => { popupWrite = false; });
-      }
-    }
-
     async function refresh() {
       await queue;
       if (disposed || !available.value) return false;
@@ -112,7 +90,7 @@ export function createNotificationsStore({
         const value = await requests.run(key, () => service.list({ generation: source }));
         if (current(ticket, key)) {
           applySnapshot(value);
-          offerPopup();
+          if (delivery.value.mode !== 'system' && canShowPopup()) popups.offer(items.value);
         }
         return true;
       } catch (cause) {
@@ -125,7 +103,7 @@ export function createNotificationsStore({
       requests.invalidate();
       loading.value = false;
       requestError.value = '';
-      if (databaseChanged) { items.value = []; today.value = ''; popup.value = null; shown.clear(); delivery.value = { mode: 'in-app', error: '' }; }
+      if (databaseChanged) { items.value = []; today.value = ''; popups.reset(); delivery.value = { mode: 'in-app', error: '' }; }
       if (consumers && available.value) void refresh();
     }
     function resumeSystemOpen() {
@@ -148,7 +126,7 @@ export function createNotificationsStore({
     watch(() => app.planningEnabled, enabled => {
       if (!enabled) setVisibleItems(items.value);
     }, { flush: 'sync' });
-    onScopeDispose(() => { disposed = true; requests.dispose(); shown.clear(); });
+    onScopeDispose(() => { disposed = true; requests.dispose(); popups.reset(); });
 
     function acquire() {
       consumers++;
@@ -158,7 +136,6 @@ export function createNotificationsStore({
     }
     const markRead = item => acknowledge([item], { read: true });
     const markAllRead = () => acknowledge(items.value.filter(item => item.unread), { read: true });
-    const dismissPopup = () => { popup.value = null; };
     async function openFromSystem({ generation: source } = {}) {
       if (disposed || !Number.isSafeInteger(source)) return false;
       if (paused.value || (!app.database && !app.initialized && !app.databaseSwitching)) {
@@ -173,7 +150,8 @@ export function createNotificationsStore({
       openRequest.value++;
       return true;
     }
-    return { items, today, loading, error, popup, saving, unreadCount, openRequest, paused, refresh, acquire, markRead, markAllRead, dismissPopup, openFromSystem };
+    return { items, today, loading, error, popup: popups.popup, saving, unreadCount, openRequest, paused,
+      refresh, acquire, markRead, markAllRead, dismissPopup: popups.dismissPopup, openFromSystem };
   });
 }
 

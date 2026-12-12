@@ -1,4 +1,4 @@
-import { localDate, normalizeSearch } from '../../../shared/registry.js';
+import { INSTRUCTION_STATUS, localDate, normalizeSearch } from '../../../shared/registry.js';
 import { CONTROL_FREQUENCIES, getNextControlCheckpoint, listControlCheckpoints } from '../../../shared/controlSchedule.js';
 import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL, instructionDeadlineRange } from '../../database/instructionDeadline.js';
 
@@ -10,7 +10,7 @@ const frequencyCases = Object.keys(CONTROL_FREQUENCIES).filter(Boolean)
 const SORT_COLUMNS = Object.freeze({
   id: 'id', controlDate: 'control_date', incomingNumber: 'incoming_number', instructionNumber: 'instruction_number_search',
   documentType: 'document_type_search', source: 'source', title: 'title', summary: 'summary', deadline: 'deadline', extendedUntil: 'extended_until',
-  nextCheckpoint: 'nextCheckpoint', executor: 'executor_search', controlFrequency: `CASE controlFrequency ${frequencyCases} END`,
+  nextCheckpoint: NEXT_CHECKPOINT_SQL, executor: 'executor_search', controlFrequency: `CASE ${CONTROL_FREQUENCY_SQL} ${frequencyCases} END`,
   status: 'status', executionMark: 'execution_mark_search',
 });
 
@@ -56,12 +56,15 @@ function queryParts({ filters, sort, offset, limit, today, closed }, extraSortCo
     clauses.push(`has_unmarked_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?) = 1`);
     values.push(checkpointDate);
   } else if (filters.checkpoint === 'overdue') {
-    clauses.push(`${NEXT_CHECKPOINT_SQL} < ?`);
-    values.push(today ?? localDate());
+    clauses.push('status <> ?', `${NEXT_CHECKPOINT_SQL} < ?`);
+    values.push(INSTRUCTION_STATUS.COMPLETED, today ?? localDate());
   }
   const direction = sort.direction.toUpperCase();
   const nulls = sort.field === 'nextCheckpoint' || sort.field === 'controlFrequency' ? ' NULLS LAST' : '';
-  const order = `ORDER BY ${SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field]} ${direction}${nulls}`;
+  // Closed controls and the "today" filter have the same checkpoint value on every row.
+  const constantCheckpoint = sort.field === 'nextCheckpoint' && (closed || checkpointDate);
+  const sortColumn = constantCheckpoint ? 'NULL' : SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field];
+  const order = `ORDER BY ${sortColumn} ${direction}${nulls}`;
   const nextCheckpoint = closed ? 'NULL' : checkpointDate ? '?' : NEXT_CHECKPOINT_SQL;
   return {
     scope, where: `WHERE ${clauses.join(' AND ')}`, values, offset, limit,
@@ -77,17 +80,19 @@ export function controlListQuery(database, request, { table, columns, groupColum
   registerCheckpointFunctions(connection);
   const from = `FROM ${table} ${query.where}`;
 
-  // A page contains whole groups. The first matching row in the requested
-  // sort order determines where its group appears, even for computed fields.
+  // Rank only matching IDs and group keys. Load the full records and compute
+  // display fields after paging, unless a filter or sort needs them earlier.
   function groupedSelect(pagination) {
-    return `WITH matched AS (SELECT *, ${query.computedColumns} ${from}),
-      ordered AS (SELECT *, ROW_NUMBER() OVER (${query.order}) AS row_position FROM matched),
-      page_groups AS (
-        SELECT ${groupColumn}, MIN(row_position) AS first_position FROM ordered
-        GROUP BY ${groupColumn} ORDER BY first_position ${pagination}
-      )
-      SELECT ${columns}, nextCheckpoint, controlFrequency FROM ordered
-      JOIN page_groups USING (${groupColumn}) ORDER BY first_position, row_position`;
+    return `SELECT ${columns}, ${query.computedColumns} FROM ${table}
+      JOIN (
+        WITH ordered AS (
+          SELECT id, ${groupColumn}, ROW_NUMBER() OVER (${query.order}) AS row_position ${from}
+        ), page_groups AS (
+          SELECT ${groupColumn}, MIN(row_position) AS first_position FROM ordered
+          GROUP BY ${groupColumn} ORDER BY first_position ${pagination}
+        )
+        SELECT id, first_position, row_position FROM ordered JOIN page_groups USING (${groupColumn})
+      ) USING (id) ORDER BY first_position, row_position`;
   }
 
   function items(pagination = '', pageValues = []) {

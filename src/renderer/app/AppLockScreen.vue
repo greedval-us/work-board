@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch
 import { LockKeyhole } from 'lucide-vue-next';
 import ActionIcon from '../ui/ActionIcon.vue';
 import { APP_LOCK_PASSWORD_MAX_LENGTH } from '../../shared/appLock.js';
+import { APP_NAME } from '../../shared/constants/runtime.js';
 import { NOTIFICATION_CHECK_INTERVAL_MS } from '../../shared/constants/notifications.js';
 import { errorMessage } from '../infrastructure/errorMessage.js';
 import AppIcon from '../ui/AppIcon.vue';
@@ -69,7 +70,7 @@ onBeforeUnmount(() => {
 <template>
   <dialog ref="dialog" class="app-lock-screen" aria-labelledby="app-lock-title" @cancel.prevent>
     <div class="app-lock-card">
-      <div class="app-lock-brand"><AppIcon :size="30" /><span>Work Board</span></div>
+      <div class="app-lock-brand"><AppIcon :size="30" /><span>{{ APP_NAME }}</span></div>
       <template v-if="appLock.status?.locked">
         <h1 id="app-lock-title"><LockKeyhole :size="20" aria-hidden="true" /> Приложение заблокировано</h1>
         <form class="app-lock-unlock-form" @submit.prevent="unlock">

@@ -21,7 +21,10 @@ async function fixture(t, openPath = async () => '') {
     marks: [{ date: '2026-11-11', text: 'Результат проверки' }],
   } };
   const selected = path.join(directory, 'report');
-  const dialog = { showSaveDialog: async () => ({ filePath: selected }) };
+  const dialog = {
+    showSaveDialog: async () => ({ filePath: selected }),
+    showMessageBox: async () => ({ response: 1 }),
+  };
   const instructions = { get: id => id === record.id ? record : null };
   const executorContacts = [
     { executor: record.executor, department: 'Подразделение Иванова', executorPhone: '555-11' },
@@ -97,6 +100,20 @@ test('Ф‑21 cancellation and a database switch during destination selection le
   };
   await assert.rejects(service.export({ id: 3, generation: 2 }), { code: 'DATABASE_CHANGED' });
   assert.deepEqual(await readdir(directory), ['work.docx']);
+  assert.deepEqual(openedPaths, []);
+});
+
+test('Ф‑21 rechecks the database after confirming the completed filename', async t => {
+  const { database, dialog, selected, service, openedPaths } = await fixture(t);
+  const filePath = `${selected}.docx`;
+  await writeFile(filePath, 'previous document');
+  dialog.showMessageBox = async (_window, options) => {
+    assert.equal(options.detail, filePath);
+    database.generation++;
+    return { response: 1 };
+  };
+  await assert.rejects(service.export({ id: 3, generation: 1 }), { code: 'DATABASE_CHANGED' });
+  assert.equal(await readFile(filePath, 'utf8'), 'previous document');
   assert.deepEqual(openedPaths, []);
 });
 

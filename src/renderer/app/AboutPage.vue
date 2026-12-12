@@ -2,6 +2,7 @@
 import AppIcon from '../ui/AppIcon.vue';
 import PageHeading from '../ui/PageHeading.vue';
 import { useAppStore } from './appStore.js';
+import { APP_NAME } from '../../shared/constants/runtime.js';
 
 const store = useAppStore();
 </script>
@@ -13,7 +14,7 @@ const store = useAppStore();
       <div class="about-identity">
         <AppIcon :size="58" />
         <div>
-          <h2>Work Board</h2>
+          <h2>{{ APP_NAME }}</h2>
           <p class="about-version">{{ store.info ? `Версия ${store.info.version}` : 'Загрузка сведений…' }}</p>
         </div>
       </div>

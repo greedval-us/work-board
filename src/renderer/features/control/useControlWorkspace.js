@@ -69,12 +69,13 @@ export function useControlWorkspace(app, store, { closed = false } = {}) {
   }
 
   watch([() => app.database?.generation, () => app.database?.ready], closeRecord, { flush: 'sync' });
-  store.ensureLoaded();
+  onScopeDispose(store.acquire());
   onScopeDispose(() => { active = false; closeRecord(); });
 
   return { ...refs, draftFilters: store.draftFilters, formError: refs.mutationError, selected, selectedCheckpoint,
     refresh: store.refresh, updateToday: store.updateToday, applyFilters: store.applyFilters, resetFilters: store.resetFilters,
     changeSort: store.changeSort, setPage: store.setPage, setPageSize: store.setPageSize,
-    exportRecords: store.exportRecords, closeControl: store.closeControl, closeRecord, createRecord, openRecord, saveRecord,
+    exportRecords: store.exportRecords, dismissActionErrors: store.dismissActionErrors,
+    closeControl: store.closeControl, closeRecord, createRecord, openRecord, saveRecord,
     removeRecord, closeSelectedControl };
 }

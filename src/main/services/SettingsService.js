@@ -1,6 +1,7 @@
 import { APP_APPEARANCE_STYLES, CONTROL_CARD_OPTION_LABELS, REGISTRY_OPTION_LABELS } from '../../shared/constants/settings.js';
 import { validateOffice, validateRegistryOption, validateTheme, validateTypography } from '../../shared/settings.js';
 import { ValidationError } from '../../shared/errors.js';
+import { normalizeSearch } from '../../shared/search.js';
 import { validateEnum, validateRecord, validateText } from '../../shared/validation.js';
 
 function optionIndex(field, options, value) {
@@ -10,8 +11,8 @@ function optionIndex(field, options, value) {
 }
 
 function assertUniqueOption(field, options, value, currentIndex = -1) {
-  const normalized = value.toLowerCase();
-  if (options.some((option, index) => index !== currentIndex && option.toLowerCase() === normalized)) {
+  const normalized = normalizeSearch(value);
+  if (options.some((option, index) => index !== currentIndex && normalizeSearch(option) === normalized)) {
     throw new ValidationError(`В списке «${REGISTRY_OPTION_LABELS[field]}» уже есть такой вариант.`);
   }
 }
@@ -89,7 +90,7 @@ export class SettingsService {
     return this.#updateRegistry(settings => {
       const options = [...settings.registryOptions[field]];
       const index = optionIndex(field, options, previousValue);
-      assertUniqueOption(field, options, option, index);
+      if (previousValue !== option) assertUniqueOption(field, options, option, index);
       options[index] = option;
       return { registryOptions: { [field]: options }, ...relatedSettings(settings, field, previousValue, option, contact) };
     }, { field, previousValue, value: option });

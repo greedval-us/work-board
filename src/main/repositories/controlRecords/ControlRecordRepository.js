@@ -14,6 +14,15 @@ const CONTROL_OPTION_COLUMNS = Object.freeze({
   executor: ['executor', 'executor_search'],
 });
 
+function calendarScheduleCondition(closed) {
+  // Marks survive changes to either bound, including when a schedule is archived.
+  const activePeriod = closed ? '' : `(control_date <= $to AND ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} >= $from) OR`;
+  return `control_schedule <> '' AND (
+    ${activePeriod} EXISTS (SELECT 1 FROM json_each(NULLIF(control_schedule, ''), '$.marks') AS mark
+      WHERE json_extract(mark.value, '$.date') BETWEEN $from AND $to)
+  )`;
+}
+
 export class ControlRecordRepository {
   // SQL identifiers and mappings are fixed by each repository at construction.
   constructor(database, config) {
@@ -40,29 +49,44 @@ export class ControlRecordRepository {
       AND (${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} < ? OR control_schedule <> '')`).iterate(INSTRUCTION_STATUS.COMPLETED, today);
   }
 
-  scheduledForCalendar() {
+  notificationCandidates(horizon) {
+    validateDate(horizon);
+    const { table, notificationColumns } = this.config;
+    const deadline = EFFECTIVE_INSTRUCTION_DEADLINE_SQL;
+    const rows = this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, created_at AS createdAt,
+      ${notificationColumns ? notificationColumns + ',' : ''} ${deadline} AS deadline, control_schedule AS controlSchedule
+      FROM ${table} WHERE closed_at IS NULL AND status <> ?
+      AND (${deadline} <= ? OR (control_schedule <> '' AND control_date <= ?))`)
+      .iterate(INSTRUCTION_STATUS.COMPLETED, horizon, horizon);
+    const deadlines = [];
+    const schedules = [];
+    for (const row of rows) {
+      if (row.controlSchedule) {
+        row.controlSchedule = JSON.parse(row.controlSchedule);
+        schedules.push(row);
+      }
+      if (row.deadline <= horizon) deadlines.push(row);
+    }
+    return { deadlines, schedules };
+  }
+
+  scheduledForCalendar({ from = DATE_LIMITS.MIN, to = DATE_LIMITS.MAX } = {}) {
     const { table, extraColumns } = this.config;
     const columns = ['id, title, instruction_number AS instructionNumber, executor, status, deadline',
       'extended_until AS extendedUntil, control_schedule AS controlSchedule, created_at AS createdAt', extraColumns]
       .filter(Boolean).join(', ');
     return this.database.connection.prepare(`SELECT ${columns} FROM ${table}
-      WHERE control_schedule <> '' AND closed_at IS NULL ORDER BY id`)
-      .all().map(withControlSchedule);
+      WHERE closed_at IS NULL AND ${calendarScheduleCondition(false)} ORDER BY id`)
+      .all({ from, to }).map(withControlSchedule);
   }
 
   calendarRecords({ from, to, closed }) {
     const { table, extraColumns } = this.config;
     const deadline = EFFECTIVE_INSTRUCTION_DEADLINE_SQL;
-    // Marks survive changes to either bound. Check their dates independently
-    // of the current document period, including when its schedule is archived.
-    const activePeriod = closed ? '' : `(control_date <= $to AND ${deadline} >= $from) OR`;
     return this.database.connection.prepare(`SELECT id, title, instruction_number AS instructionNumber, executor, status,
       ${extraColumns ? extraColumns + ',' : ''} ${deadline} AS deadline, control_schedule AS controlSchedule
       FROM ${table} WHERE closed_at IS ${closed ? 'NOT NULL' : 'NULL'} AND (
-        ${deadline} BETWEEN $from AND $to OR (control_schedule <> '' AND (
-          ${activePeriod} EXISTS (SELECT 1 FROM json_each(NULLIF(control_schedule, ''), '$.marks') AS mark
-            WHERE json_extract(mark.value, '$.date') BETWEEN $from AND $to)
-        ))
+        ${deadline} BETWEEN $from AND $to OR (${calendarScheduleCondition(closed)})
       )`).iterate({ from, to });
   }
 
@@ -90,7 +114,7 @@ export class ControlRecordRepository {
     const existing = this.get(id);
     if (!existing) throw new AppError(notFound, 'NOT_FOUND');
     validateRecord(changes, 'Изменения записи');
-    const data = validate({ ...existing, ...changes });
+    const data = validate({ ...existing, ...changes }, existing);
     const record = { ...toRecord(data), updated_at: new Date().toISOString() };
     const assignments = Object.keys(record).map(column => `${column} = ?`).join(', ');
     this.database.connection.prepare(`UPDATE ${table} SET ${assignments} WHERE id = ?`).run(...Object.values(record), id);

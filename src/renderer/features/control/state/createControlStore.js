@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
-import { REGISTRY_REPORT_TYPE } from '../../../../shared/registry.js';
-import { errorMessage } from '../../../infrastructure/errorMessage.js';
 import { useAppStore } from '../../../app/appStore.js';
+import { createControlExport } from './export.js';
 import { createControlList } from './list.js';
 import { createControlRecords } from './records.js';
 
@@ -10,11 +9,11 @@ export function createControlStore({ storeId, app: suppliedApp, service, now = (
   return defineStore(storeId, () => {
     const app = suppliedApp ?? useAppStore();
     const ready = computed(() => Boolean(app.database?.ready && enabled(app)));
-    const error = shallowRef('');
+    const recordError = shallowRef('');
     const notice = shallowRef('');
     const unopenedExportPath = shallowRef(null);
-    const exporting = shallowRef(false);
     let active = true;
+    let consumers = 0;
     let refreshQueued = false;
 
     const isCurrent = generation => active && ready.value && generation === app.database.generation;
@@ -24,58 +23,49 @@ export function createControlStore({ storeId, app: suppliedApp, service, now = (
       unopenedExportPath.value = filePath;
     }
 
-    const { query, invalidateList, resetList, ...list } = createControlList({ app, service, now, closed, ready, error, columns, messages });
-    const records = createControlRecords({ app, service, closed, ready, isCurrent, error, showNotice, persist, messages });
+    const { currentQuery, invalidateList, resetList, ...list } = createControlList({ app, service, now, closed, ready, columns, messages });
+    const records = createControlRecords({ app, service, closed, ready, isCurrent, error: recordError, showNotice, persist, messages });
+    const reports = createControlExport({ app, service, list, currentQuery, isCurrent, showNotice });
+    const error = computed(() => list.listError.value || recordError.value || reports.exportError.value);
 
-    async function exportRecords(reportType = REGISTRY_REPORT_TYPE.FULL) {
-      if (!active || !ready.value || exporting.value || app.databaseSwitching) return false;
-      list.updateToday();
-      const request = reportType === REGISTRY_REPORT_TYPE.OVERDUE ? { generation: app.database.generation } : query();
-      if (reportType !== REGISTRY_REPORT_TYPE.FULL) request.reportType = reportType;
-      exporting.value = true;
-      error.value = '';
-      showNotice('');
-      try {
-        const result = await app.withOperation(() => service.export(request));
-        if (!isCurrent(request.generation)) return false;
-        if (result.cancelled) {
-          showNotice('Выгрузка отменена.');
-          return false;
-        }
-        showNotice(`Выгружено записей: ${result.count}.`, result.opened === false ? result.filePath ?? '' : null);
-        return true;
-      } catch (cause) {
-        if (isCurrent(request.generation)) error.value = errorMessage(cause, 'Не удалось выгрузить отчёт.');
-        return false;
-      } finally {
-        exporting.value = false;
-      }
+    function dismissActionErrors() {
+      recordError.value = '';
+      reports.exportError.value = '';
+    }
+
+    function acquire() {
+      consumers++;
+      void list.ensureLoaded();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        consumers--;
+      };
     }
 
     function queueRefresh() {
-      if (refreshQueued) return;
+      if (!consumers || refreshQueued) return;
       refreshQueued = true;
       queueMicrotask(() => {
         refreshQueued = false;
-        if (active) list.refresh();
+        if (active && consumers) void list.ensureLoaded();
       });
     }
 
     watch([() => app.database?.generation, ready, () => app.revision], ([generation, databaseReady], previous) => {
       invalidateList();
       records.cancelRecordRead();
-      const initial = !previous?.length;
-      if (initial || generation !== previous[0] || databaseReady !== previous[1]) {
+      if (generation !== previous[0] || databaseReady !== previous[1]) {
         resetList();
         showNotice('');
-        error.value = '';
+        dismissActionErrors();
         records.clearMutationError();
       }
-      if (initial) list.refresh();
-      else queueRefresh();
-    }, { immediate: true, flush: 'sync' });
+      queueRefresh();
+    }, { flush: 'sync' });
     onScopeDispose(() => { active = false; });
 
-    return { ...list, ...records, ready, error, notice, unopenedExportPath, exporting, exportRecords };
+    return { ...list, ...records, ...reports, acquire, ready, error, recordError, dismissActionErrors, notice, unopenedExportPath };
   });
 }

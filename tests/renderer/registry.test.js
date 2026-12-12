@@ -40,7 +40,7 @@ function setup(t, overrides = {}, ready = true) {
 
 test('draft filters do not change displayed results or export until Apply', async (t) => {
   const { state, requests } = setup(t);
-  await nextTick();
+  await state.refresh();
   state.draftFilters.executor = '  ПЕТРОВ  ';
   state.draftFilters.deadlineFrom = '2026-10-01';
   assert.equal(requests.filter(([type]) => type === 'list').length, 1);
@@ -160,7 +160,7 @@ test('no database performs no business reads or writes and cancelled export is n
   assert.equal(state.selected.value, null);
   assert.equal(requests.length, 0);
   app.database = { ready: true, generation: 2 };
-  await nextTick();
+  await state.refresh();
   await state.exportRecords();
   assert.equal(state.error.value, '');
   assert.equal(state.notice.value, 'Выгрузка отменена.');

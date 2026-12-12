@@ -1,12 +1,13 @@
+import { APP_NAME } from '../../../shared/constants/runtime.js';
 import { NOTIFICATION_CHECK_INTERVAL_MS as CHECK_INTERVAL_MS } from '../../../shared/constants/notifications.js';
 import { localDate } from '../../../shared/dates.js';
 import { notificationKey, notificationReference } from '../../../shared/notificationReference.js';
+import { NativeNotificationDeliveries } from './NativeNotificationDeliveries.js';
 import { NativeToast } from './NativeToast.js';
 import { NotificationDeliveryAttempts } from './NotificationDeliveryAttempts.js';
 
-const MAX_RETAINED_NOTIFICATIONS = 32;
 const STATUS_ERRORS = {
-  delivery: 'Windows не удалось показать напоминание. Проверьте разрешения уведомлений для Work Board.',
+  delivery: `Windows не удалось показать напоминание. Проверьте разрешения уведомлений для ${APP_NAME}.`,
   receipt: 'Не удалось сохранить состояние показанных уведомлений. Повторите обновление.',
   check: 'Не удалось проверить сроки в базе данных. Повторите обновление уведомлений.',
 };
@@ -19,7 +20,7 @@ export class NativeNotificationScheduler {
   #scope = null;
   #lastCheck = null;
   #attempts = new NotificationDeliveryAttempts();
-  #deliveries = new Set();
+  #deliveries = new NativeNotificationDeliveries(this.#attempts);
   #errorKind = null;
   #wake = () => this.check();
 
@@ -54,10 +55,7 @@ export class NativeNotificationScheduler {
   }
 
   onAppLock() {
-    const replaceAt = this.now();
-    for (const delivery of this.#deliveries) {
-      if (!delivery.redacted) this.#dispose(delivery, replaceAt);
-    }
+    this.#deliveries.hidePreviews(this.now());
     this.#lastCheck = null;
     this.check();
   }
@@ -83,11 +81,7 @@ export class NativeNotificationScheduler {
         this.#clearScope();
         this.#scope = { generation, today: snapshot.today };
       }
-      const currentKeys = new Set(snapshot.items.map(notificationKey));
-      this.#attempts.retain(currentKeys);
-      for (const delivery of this.#deliveries) {
-        if (delivery.items.some(item => !currentKeys.has(notificationKey(item)))) this.#dispose(delivery);
-      }
+      this.#deliveries.retain(snapshot.items);
       this.#saveShownReceipts(snapshot.items, generation);
       const redacted = this.isAppLocked() || this.hidePreviews();
       const pending = this.#attempts.due(snapshot.items, this.now());
@@ -104,10 +98,7 @@ export class NativeNotificationScheduler {
 
   #show(items, generation, today, redacted) {
     const toast = new NativeToast({ createNotification: this.createNotification, timers: this.timers, logger: this.logger });
-    const delivery = { generation, today, items: items.map(notificationReference), clicked: false, toast, redacted };
-    this.#attempts.begin(items, this.now());
-    this.#deliveries.add(delivery);
-    while (this.#deliveries.size > MAX_RETAINED_NOTIFICATIONS) this.#dispose(this.#deliveries.values().next().value);
+    const delivery = this.#deliveries.begin({ generation, today, items, toast, redacted }, this.now());
     toast.show(items, {
       redacted,
       onShow: () => this.#onShow(delivery),
@@ -135,7 +126,7 @@ export class NativeNotificationScheduler {
     this.#attempts.shown(delivery.items);
     try {
       if (!this.#isCurrentDelivery(delivery) || !this.notifications.recordShown(delivery.items)) {
-        this.#dispose(delivery);
+        this.#deliveries.dispose(delivery);
         return;
       }
       this.#errorKind = null;
@@ -158,7 +149,7 @@ export class NativeNotificationScheduler {
     if (delivery.clicked) return;
     try {
       const items = this.#currentItems(delivery).map(notificationReference);
-      if (!items.length) { this.#dispose(delivery); return; }
+      if (!items.length) { this.#deliveries.dispose(delivery); return; }
       delivery.clicked = true;
       this.database.assertGeneration(delivery.generation);
       const opened = this.onOpen({ generation: delivery.generation, today: delivery.today, items });
@@ -171,7 +162,7 @@ export class NativeNotificationScheduler {
     this.#lastCheck = null;
     this.#attempts.failed(delivery.items);
     this.#report('Cannot show native deadline notification.', error);
-    this.#dispose(delivery);
+    this.#deliveries.dispose(delivery);
   }
 
   #report(message, error, kind = 'delivery') {
@@ -180,15 +171,8 @@ export class NativeNotificationScheduler {
     this.logger.error(message, error);
   }
 
-  #dispose(delivery, replaceAt) {
-    if (!this.#deliveries.delete(delivery)) return;
-    this.#attempts.release(delivery.items, replaceAt);
-    delivery.toast.dispose();
-  }
-
   #clearScope() {
-    for (const delivery of this.#deliveries) this.#dispose(delivery);
-    this.#attempts.clear();
+    this.#deliveries.clear();
     this.#scope = null;
     this.#lastCheck = null;
     this.#errorKind = null;

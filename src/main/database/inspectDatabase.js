@@ -6,7 +6,7 @@ import { inspectWal, usesWal } from './recovery/inspectWal.js';
 import { DATABASE_CONFIG, REQUIRED_DATABASE_COLUMNS } from './databaseConfig.js';
 import { AppError } from '../errors/AppError.js';
 import { publicError } from '../errors/publicError.js';
-import { ERROR_CODES } from '../../shared/errors.js';
+import { defaultErrorMessage, ERROR_CODES } from '../../shared/errors.js';
 
 function hasSettingsSchema(connection, tables) {
   const columns = tables.includes('app_settings') ? connection.prepare('PRAGMA table_info(app_settings)').all() : [];
@@ -28,7 +28,7 @@ export function inspectConnection(connection) {
   const latest = migrations.at(-1)?.version ?? 0;
   if (version > latest) throw new AppError('Версия базы данных новее версии приложения.', 'DATABASE_NEWER');
   const identity = connection.prepare('PRAGMA application_id').get().application_id;
-  const foreign = () => new AppError('Выбранный файл не является базой Work Board.', 'DATABASE_FOREIGN');
+  const foreign = () => new AppError(defaultErrorMessage(ERROR_CODES.DATABASE_FOREIGN), ERROR_CODES.DATABASE_FOREIGN);
   if (identity === 0) {
     if (!matchesHistoricalSchema(connection, version)) throw foreign();
     if (connection.prepare('PRAGMA integrity_check(1)').get().integrity_check !== 'ok'

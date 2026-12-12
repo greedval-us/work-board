@@ -37,6 +37,7 @@ test('a response queued before a new filter request cannot publish under that fi
   const previous = Promise.withResolvers();
   const next = Promise.withResolvers();
   const { store } = setup(t, { list: ({ filters }) => filters.executor ? next.promise : previous.promise });
+  t.after(store.acquire());
   await nextTick();
   assert.equal(store.loading, true);
   const transitions = [];
@@ -202,7 +203,8 @@ test('a checkpoint filter resets to the first page when the local date changes',
   assert.equal(requests.at(-1).today, '2026-10-26');
   const stale = store.setPage(2);
   await nextTick();
-  assert.equal(store.page, 2);
+  assert.equal(requests.at(-1).offset, 25);
+  assert.equal(store.page, 1, 'the page number still belongs to the displayed rows');
 
   day = 27;
   previous.resolve({ items: [record(2)], total: 100 });
@@ -330,9 +332,109 @@ test('a failed registry refresh retains its displayed rows and ensureLoaded retr
   assert.match(store.error, /реестр/);
   assert.doesNotMatch(store.error, /SQLite/);
   assert.equal((await store.getRecord(1)).id, 1);
-  assert.equal(store.error, '', 'opening a card clears visible feedback');
+  assert.match(store.error, /реестр/, 'opening a card must not clear a list error');
   assert.equal(await store.ensureLoaded(), true);
   assert.equal(calls, 3);
   assert.equal(store.items[0].id, 3);
   assert.equal(store.error, '');
+});
+
+test('failed filters leave the displayed snapshot intact and block filtered exports until a successful retry', async t => {
+  const pending = Promise.withResolvers();
+  const exports = [];
+  let attempts = 0;
+  const { store } = setup(t, {
+    list: async ({ filters }) => {
+      if (!filters.executor) return { items: [record(1)], total: 50, documentTypes: ['Приказ'] };
+      if (++attempts === 1) return pending.promise;
+      return { items: [{ ...record(2), executor: filters.executor }], total: 1, documentTypes: ['Письмо'] };
+    },
+    export: async request => { exports.push(request); return { cancelled: false, count: 1 }; },
+  });
+  await store.ensureLoaded();
+  await store.setPage(2);
+  store.draftFilters.executor = 'Петров';
+  const applying = store.applyFilters();
+  assert.equal(store.loading, true);
+  assert.equal(store.page, 2);
+  assert.equal(store.appliedFilters.executor, '');
+  assert.equal(await store.exportRecords('short'), false);
+  pending.reject(new Error('private'));
+  assert.equal(await applying, false);
+  assert.equal(store.items[0].id, 1);
+  assert.deepEqual(store.documentTypes, ['Приказ']);
+  assert.equal(store.total, 50);
+  assert.equal(store.page, 2);
+  assert.equal(store.appliedFilters.executor, '');
+  assert.equal(store.filtersChanged, true);
+  assert.equal(await store.exportRecords(), false);
+  assert.deepEqual(exports, []);
+  assert.equal(await store.exportRecords('overdue'), true);
+  assert.match(store.listError, /реестр/);
+  store.draftFilters.executor = 'Сидоров';
+  assert.equal(await store.refresh(), true);
+  assert.equal(store.listError, '');
+  assert.equal(store.page, 1);
+  assert.equal(store.items[0].executor, 'Петров');
+  assert.equal(store.appliedFilters.executor, 'Петров');
+  assert.equal(store.draftFilters.executor, 'Сидоров');
+  assert.equal(await store.exportRecords(), true);
+  assert.equal(exports.at(-1).filters.executor, 'Петров');
+});
+
+test('failed sort and page size changes keep the last successful query and can be retried', async t => {
+  let fail = false;
+  const { store } = setup(t, { list: async request => {
+    if (fail) throw new Error('private');
+    return { items: [record(request.offset + 1)], total: 60 };
+  } });
+  await store.ensureLoaded();
+  await store.setPage(2);
+  fail = true;
+  assert.equal(await store.changeSort('deadline'), false);
+  assert.equal(store.sort.field, 'controlDate');
+  assert.equal(store.page, 2);
+  assert.equal(store.items[0].id, 26);
+  assert.equal(await store.setPageSize(50), false);
+  assert.equal(store.pageSize, 25);
+  assert.equal(store.page, 2);
+  fail = false;
+  assert.equal(await store.refresh(), true);
+  assert.equal(store.sort.field, 'controlDate', 'a different action starts from the visible sort');
+  assert.equal(store.pageSize, 50);
+  assert.equal(store.page, 1);
+});
+
+test('an export error neither invalidates a successful list nor disappears on a list refresh', async t => {
+  let reads = 0;
+  const { store } = setup(t, {
+    list: async () => { reads++; return { items: [record(1)], total: 1 }; },
+    export: async () => { throw new Error('private'); },
+  });
+  await store.ensureLoaded();
+  assert.equal(await store.exportRecords('short'), false);
+  assert.match(store.exportError, /выгрузить/);
+  assert.equal(store.listError, '');
+  await store.ensureLoaded();
+  assert.equal(reads, 1);
+  await store.refresh();
+  assert.match(store.exportError, /выгрузить/);
+});
+
+test('a revision or database change while preparing an export invalidates the displayed snapshot', async t => {
+  const exports = [];
+  const { app, store } = setup(t, {
+    export: async request => { exports.push(request); return { cancelled: false, count: 0 }; },
+  });
+  await store.ensureLoaded();
+  const previousRevision = store.exportRecords();
+  app.touchData();
+  assert.equal(await previousRevision, false);
+  await store.ensureLoaded();
+  const previousDatabase = store.exportRecords('short');
+  app.database = { ready: true, generation: 2 };
+  assert.equal(await previousDatabase, false);
+  assert.deepEqual(exports, []);
+  assert.equal(await store.exportRecords(), true);
+  assert.equal(exports[0].generation, 2);
 });

@@ -1,7 +1,9 @@
 <script setup>
 import { nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { LockKeyhole } from 'lucide-vue-next';
-import { APP_LOCK_PASSWORD_MAX_LENGTH, APP_LOCK_TIMEOUT_MINUTES, DEFAULT_APP_LOCK_TIMEOUT_MINUTES } from '../../../shared/appLock.js';
+import {
+  APP_LOCK_PASSWORD_MAX_LENGTH, APP_LOCK_TIMEOUT_LABELS, APP_LOCK_TIMEOUT_MINUTES, DEFAULT_APP_LOCK_TIMEOUT_MINUTES,
+} from '../../../shared/appLock.js';
 import { useAppLockStore } from '../../app/appLockStore.js';
 import { errorMessage } from '../../infrastructure/errorMessage.js';
 
@@ -16,7 +18,6 @@ const saving = shallowRef(false);
 const form = useTemplateRef('form');
 const editButton = useTemplateRef('editButton');
 const removeButton = useTemplateRef('removeButton');
-const timeoutLabels = { 5: '5 минут', 60: '1 час', 180: '3 часа' };
 
 function showForm(nextMode) {
   timeoutMinutes.value = appLock.status.timeoutMinutes;
@@ -64,7 +65,7 @@ watch(() => appLock.blocked, blocked => { if (blocked) resetForm(); }, { flush: 
     <template v-if="!mode">
       <dl class="details-list">
         <div><dt>Пароль</dt><dd>{{ appLock.status?.enabled ? 'Установлен' : 'Не установлен' }}</dd></div>
-        <div v-if="appLock.status?.enabled"><dt>Блокировать через</dt><dd>{{ timeoutLabels[appLock.status.timeoutMinutes] }}</dd></div>
+        <div v-if="appLock.status?.enabled"><dt>Блокировать через</dt><dd>{{ APP_LOCK_TIMEOUT_LABELS[appLock.status.timeoutMinutes] }}</dd></div>
       </dl>
       <div class="app-lock-settings-actions">
         <button ref="editButton" type="button" class="app-lock-button" @click="showForm('edit')">
@@ -95,7 +96,7 @@ watch(() => appLock.blocked, blocked => { if (blocked) resetForm(); }, { flush: 
           <label class="app-lock-field">
             <span>Блокировать после бездействия</span>
             <select v-model="timeoutMinutes" name="app-lock-timeout">
-              <option v-for="time in APP_LOCK_TIMEOUT_MINUTES" :key="time" :value="time">{{ timeoutLabels[time] }}</option>
+              <option v-for="time in APP_LOCK_TIMEOUT_MINUTES" :key="time" :value="time">{{ APP_LOCK_TIMEOUT_LABELS[time] }}</option>
             </select>
           </label>
         </template>

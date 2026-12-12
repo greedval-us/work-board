@@ -1,3 +1,14 @@
+import { REGISTRY_OPTION_LIMITS } from './settings.js';
+
+export const CONTROL_FIELD_LIMITS = Object.freeze({
+  incomingNumber: 200, instructionNumber: 200, title: 500, summary: 20_000, executionMark: 10_000,
+  documentType: REGISTRY_OPTION_LIMITS.documentType, source: REGISTRY_OPTION_LIMITS.source, executor: REGISTRY_OPTION_LIMITS.executor,
+});
+
+export const CONTROL_FILTER_LIMITS = Object.freeze({
+  instructionNumber: CONTROL_FIELD_LIMITS.instructionNumber, executor: CONTROL_FIELD_LIMITS.executor, executionMark: 500,
+});
+
 export function controlColumns(titleLabel, afterTitle = []) {
   return Object.freeze([
     { key: 'id', label: 'ID' },

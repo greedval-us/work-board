@@ -5,11 +5,11 @@ import { instructionDeadline } from '../../shared/registry.js';
 export function* analyticsControls(records, { from = '', to = '' } = {}) {
   const first = from || DATE_LIMITS.MIN;
   const last = to || DATE_LIMITS.MAX;
-  for (const { controlSchedule, executorKey, executorLabel, ...item } of records) {
+  for (const { controlSchedule, status, executorKey, executorLabel, ...item } of records) {
     const deadline = instructionDeadline(item);
     const closed = item.closedAt !== null;
     if (deadline >= first && deadline <= last) {
-      yield { item, date: deadline, closed, executorKey, executorLabel };
+      yield { item, date: deadline, status, closed, executorKey, executorLabel };
     }
     if (!controlSchedule) continue;
     const schedule = JSON.parse(controlSchedule);
@@ -19,7 +19,7 @@ export function* analyticsControls(records, { from = '', to = '' } = {}) {
       const checkpointClosed = Boolean(checkpoint.mark);
       if (!checkpoint.scheduled && !checkpointClosed) continue;
       yield { item: { ...item, checkpointDate: checkpoint.date, checkpointClosed }, date: checkpoint.date,
-        closed: checkpointClosed, executorKey, executorLabel };
+        status, closed: checkpointClosed, executorKey, executorLabel };
     }
   }
 }

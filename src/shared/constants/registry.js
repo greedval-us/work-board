@@ -25,8 +25,9 @@ export const TASK_PRIORITY_TONES = Object.freeze({
 export const INSTRUCTION_COLUMNS = controlColumns('Название указания');
 export { CONTROL_FIELDS as INSTRUCTION_FIELDS } from './control.js';
 export const TASK_FIELDS = Object.freeze(['title', 'date', 'description', 'priority', 'completed']);
+const PAGE_SIZES = Object.freeze([25, 50, 100]);
 export const REGISTRY_PAGINATION = Object.freeze({
-  DEFAULT_PAGE: 1, DEFAULT_SIZE: 25, SIZES: Object.freeze([25, 50, 100]), MAX_SIZE: 100, DEFAULT_OFFSET: 0,
+  DEFAULT_PAGE: 1, DEFAULT_SIZE: PAGE_SIZES[0], SIZES: PAGE_SIZES, MAX_SIZE: Math.max(...PAGE_SIZES), DEFAULT_OFFSET: 0,
 });
 export const REGISTRY_DEFAULT_SORT = Object.freeze({ field: 'controlDate', direction: 'desc' });
 export const REGISTRY_REPORT_TYPE = Object.freeze({ FULL: 'full', SHORT: 'short', OVERDUE: 'overdue' });

@@ -1,6 +1,7 @@
 import { APP_APPEARANCE_STYLES, DEFAULT_SETTINGS } from '../../shared/constants/settings.js';
 import { validateTheme, validateTypography } from '../../shared/settings.js';
 import { ValidationError } from '../../shared/errors.js';
+import { matchingOption } from '../../shared/search.js';
 
 const registryOptionKey = field => `registryOptions.${field}`;
 const EXECUTOR_CONTACTS_KEY = 'executorContacts';
@@ -50,10 +51,9 @@ export class SettingsRepository {
     ]));
     let office = settings.get(OFFICE_KEY) ?? DEFAULT_SETTINGS.office;
     if (office) {
-      const normalized = office.toLowerCase();
-      const matchingIndex = registryOptions.office.findIndex(value => value.toLowerCase() === normalized);
-      if (matchingIndex === -1) registryOptions.office.unshift(office);
-      else office = registryOptions.office[matchingIndex];
+      const match = matchingOption(office, registryOptions.office);
+      if (match === undefined) registryOptions.office.unshift(office);
+      else office = match;
     }
     const appearanceStyle = settings.get(APPEARANCE_STYLE_KEY);
     return {

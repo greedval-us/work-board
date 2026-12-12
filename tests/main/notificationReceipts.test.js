@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mergeNotificationReceipts } from '../../src/main/domain/notificationReceipts.js';
+import { notificationOccurrence, parseNotificationOccurrence } from '../../src/shared/notificationReference.js';
+
+test('receipt occurrences keep their persisted format and require exactly two calendar dates', () => {
+  const date = '2024-02-29';
+  const today = '2024-03-01';
+  const occurrence = notificationOccurrence(date, today);
+  assert.equal(occurrence, '2024-02-29:2024-03-01');
+  assert.deepEqual(parseNotificationOccurrence(occurrence), { date, today });
+  for (const invalid of [null, 123, '', date, `${occurrence}:`, `${occurrence}:extra`, `2023-02-29:${today}`, `${date}:2024-04-31`]) {
+    assert.equal(parseNotificationOccurrence(invalid), null);
+  }
+});
 
 test('acknowledging a current popup preserves its read receipt and reports the first showing', () => {
   const item = { id: 'task:1:2026-11-01T00:00:00.000Z', occurrence: '2026-11-12:2026-11-12' };
@@ -34,8 +46,9 @@ test('disabling planning preserves hidden plan receipts only for the current day
   const plan = { id: 'plan:1:2026-11-01T00:00:00.000Z', occurrence: '2026-11-13:2026-11-12', read: true, popup: false };
   const checkpoint = { id: 'planCheckpoint:1:2026-11-01T00:00:00.000Z:2026-11-12', occurrence: '2026-11-12:2026-11-12', read: false, popup: true };
   const expiredPlan = { ...plan, id: 'plan:2:2026-11-01T00:00:00.000Z', occurrence: '2026-11-13:2026-11-11' };
+  const invalidPlan = { ...plan, id: 'plan:3:2026-11-01T00:00:00.000Z', occurrence: 'bad:2026-11-12' };
   const removedTask = { ...plan, id: 'task:1:2026-11-01T00:00:00.000Z' };
-  const previous = new Map([plan, checkpoint, expiredPlan, removedTask].map(receipt => [receipt.id, receipt]));
+  const previous = new Map([plan, checkpoint, expiredPlan, invalidPlan, removedTask].map(receipt => [receipt.id, receipt]));
   const candidates = { today: '2026-11-12', planningEnabled: false, items: [] };
 
   assert.deepEqual(mergeNotificationReceipts(candidates, previous, { items: [plan], popup: true }), {

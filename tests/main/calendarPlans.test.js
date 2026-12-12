@@ -52,3 +52,24 @@ test('the calendar keeps plan deadlines and checkpoints distinct and follows the
   enabled = true;
   assert.equal(day().planCheckpoints[0].planItem, 'Пункт Б');
 });
+
+test('calendar range selection retains historical marks and moved checks, skipping unrelated periods', t => {
+  const connection = new DatabaseSync(':memory:');
+  t.after(() => connection.close());
+  migrate(connection);
+  const database = { connection };
+  const instructions = new InstructionRepository(database);
+  const calendar = new CalendarService(instructions, new TaskRepository(database));
+  const date = '2026-12-03';
+  const base = { title: 'Работы', instructionNumber: '11', executor: 'Отдел', controlDate: '2026-11-01',
+    deadline: '2026-11-30', controlSchedule: { frequency: 'daily', firstDate: '2026-11-01' } };
+  instructions.create(base);
+  const history = instructions.create({ ...base, controlSchedule: { marks: [{ date, text: 'Готово' }] } });
+  const moved = instructions.create({ ...base, extendedUntil: date,
+    controlSchedule: { frequency: 'custom', customDates: ['2026-11-30'], moves: [{ from: '2026-11-30', to: date }] } });
+  assert.deepEqual(instructions.scheduledForCalendar({ from: date, to: date }).map(item => item.id), [history.id, moved.id]);
+  assert.deepEqual(calendar.day({ date }).checkpoints.map(item => [item.instructionId, item.mark]),
+    [[history.id, 'Готово'], [moved.id, '']]);
+  const day = calendar.month({ month: '2026-12' }).days[2];
+  assert.deepEqual([day.controls, day.checkpoints, day.completedCheckpoints], [1, 1, 1]);
+});

@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { vResizableColumns } from '../../../ui/resizableColumns.js';
 import { Archive, ArrowDown, ArrowUp, CircleAlert, Clock3 } from 'lucide-vue-next';
 import { CONTROL_FREQUENCIES } from '../../../../shared/controlSchedule.js';
+import { isControlOverdue } from '../../../../shared/controlRecord.js';
 import { formatDate, getUrgency, localDate } from '../../../../shared/registry.js';
 
 const props = defineProps({ items: { type: Array, required: true }, sort: { type: Object, required: true }, loading: Boolean,
@@ -22,7 +23,7 @@ const rows = computed(() => props.items.map((item) => ({
   controlDateLabel: formatDate(item.controlDate),
   closedDateLabel: props.closed && item.closedAt ? formatDate(localDate(new Date(item.closedAt))) : '',
   checkpointLabel: formatDate(item.nextCheckpoint),
-  checkpointOverdue: Boolean(item.nextCheckpoint && item.nextCheckpoint < props.today),
+  checkpointOverdue: isControlOverdue(item.nextCheckpoint, props.today, item.status, props.closed),
   frequencyLabel: item.controlFrequency ? CONTROL_FREQUENCIES[item.controlFrequency] : '',
   dates: [
     { key: 'deadline', value: item.deadline, showUrgency: !item.extendedUntil },

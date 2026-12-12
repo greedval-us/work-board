@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../../shared/constants/runtime.js';
 import { formatDate } from '../../../shared/dates.js';
 import { notificationTitle } from '../../../shared/notificationReference.js';
 
@@ -6,13 +7,13 @@ const PREVIEW_ITEM_LIMIT = 3;
 const PREVIEW_TITLE_LIMIT = 120;
 
 function notificationOptions(items, redacted) {
-  if (redacted) return { title: 'Work Board', body: 'Новое уведомление' };
+  if (redacted) return { title: APP_NAME, body: 'Новое уведомление' };
   const lines = items.slice(0, PREVIEW_ITEM_LIMIT).map(item => {
     const title = notificationTitle(item).replace(/\s+/g, ' ').slice(0, PREVIEW_TITLE_LIMIT);
     return `${formatDate(item.date)}: ${title}`;
   });
   if (items.length > PREVIEW_ITEM_LIMIT) lines.push(`Ещё напоминаний: ${items.length - PREVIEW_ITEM_LIMIT}.`);
-  return { title: `Work Board — напоминания о сроках (${items.length})`, body: lines.join('\n') };
+  return { title: `${APP_NAME} — напоминания о сроках (${items.length})`, body: lines.join('\n') };
 }
 
 // Owns one Electron notification, including its listeners after Windows hides the banner.

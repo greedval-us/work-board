@@ -1,3 +1,4 @@
+import { APP_NAME } from '../shared/constants/runtime.js';
 import { appearanceFromSearch, applyStartupAppearance, startupAppearance } from '../shared/startupAppearance.js';
 
 async function start() {
@@ -15,7 +16,7 @@ async function start() {
     await mountApplication();
     preference.removeEventListener('change', applyAppearance);
   } catch (error) {
-    console.error('Cannot start Work Board:', error);
+    console.error(`Cannot start ${APP_NAME}:`, error);
     document.querySelector('#startup-message').textContent = 'Не удалось открыть приложение.';
     document.querySelector('.startup-track').hidden = true;
     const retry = document.querySelector('#startup-retry');

@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router';
 import { Archive, CalendarDays, Columns3, RefreshCw, SearchX, Table2 } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
 import registryFolder from '../../assets/registry-folder.webp';
-import { normalizeSearch, REGISTRY_REPORT_LABELS } from '../../../shared/registry.js';
+import { normalizeSearch, REGISTRY_REPORT_LABELS, REGISTRY_REPORT_TYPE } from '../../../shared/registry.js';
 import { useAppStore } from '../../app/appStore.js';
 import PageHeading from '../../ui/PageHeading.vue';
 import ConfirmDialog from '../../ui/ConfirmDialog.vue';
@@ -30,10 +30,12 @@ const exportButton = useTemplateRef('exportButton');
 const resultsHeading = useTemplateRef('resultsHeading');
 const wideColumns = shallowRef(false);
 const { draftFilters, appliedFilters, sort, page, pageSize, pageCount, items, documentTypes, total, loading, saving, deleting, closingControl,
-  exporting, opening, error, filterError, formError, notice, unopenedExportPath, selected, selectedCheckpoint, ready, canMutate, today,
+  exporting, opening, listError, recordError, exportError, filterError, formError, notice, unopenedExportPath, selected, selectedCheckpoint, ready, canMutate, today,
   hasAppliedFilters, filtersChanged, refresh, applyFilters, resetFilters, changeSort, updateToday,
   setPage, setPageSize, closeRecord, createRecord, openRecord, saveRecord, removeRecord, closeControl,
-  closeSelectedControl, exportRecords } = props.useWorkspace();
+  closeSelectedControl, exportRecords, dismissActionErrors } = props.useWorkspace();
+const exportDisabled = computed(() => !ready.value || loading.value || exporting.value || app.databaseSwitching);
+const canCloseFromList = computed(() => canMutate.value && !loading.value && !listError.value && !opening.value);
 const filterDocumentTypes = computed(() => {
   const labels = [...documentTypes.value, ...app.registryOptions.documentType, draftFilters.documentType];
   const distinct = new Map(labels.filter(Boolean).map(label => [normalizeSearch(label), label]));
@@ -80,7 +82,7 @@ async function confirmCloseControl(record) {
 }
 
 async function closeControlFromList(record) {
-  if (!canMutate.value || loading.value || opening.value || record.closedAt) return;
+  if (!canCloseFromList.value || record.closedAt) return;
   const generation = app.database?.generation;
   if (await confirmCloseControl(record) && await closeControl({ id: record.id, generation })) resultsHeading.value?.focus();
 }
@@ -93,13 +95,15 @@ async function closeControlFromCard() {
 }
 
 async function chooseExportFormat() {
-  if (!ready.value || exporting.value || app.databaseSwitching) return;
+  if (exportDisabled.value) return;
   const generation = app.database?.generation;
   const path = route.fullPath;
   const isCurrent = () => !disposed && route.fullPath === path && app.database?.generation === generation;
+  const overdue = REGISTRY_REPORT_TYPE.OVERDUE;
+  const help = listError.value ? 'Для полного и краткого отчётов повторите загрузку списка.' : props.labels.exportHelp;
   const choice = await confirmation.value.ask({ title: 'Формат отчёта Excel',
-    message: `${props.labels.exportHelp} Для отчёта «Просроченные контроли» проверяются все открытые записи раздела.`,
-    choices: REGISTRY_REPORT_LABELS });
+    message: `${help} Для отчёта «Просроченные контроли» проверяются все открытые записи раздела.`,
+    choices: listError.value ? { [overdue]: REGISTRY_REPORT_LABELS[overdue] } : REGISTRY_REPORT_LABELS });
   if (choice === 'cancel' || !isCurrent()) return;
   await exportRecords(choice);
   await nextTick();
@@ -127,7 +131,7 @@ onBeforeUnmount(() => { disposed = true; surfaceVersion++; unregisterGuard(); })
       <div class="registry-toolbar">
         <PageHeading :title="sectionTitle" />
         <div v-if="ready" class="registry-actions">
-          <button ref="exportButton" class="registry-button" type="button" aria-haspopup="dialog" :disabled="exporting || app.databaseSwitching" @click="chooseExportFormat"><ActionIcon name="export" :size="15" />{{ exporting ? 'Выгрузка…' : 'Выгрузить Excel' }}</button>
+          <button ref="exportButton" class="registry-button" type="button" aria-haspopup="dialog" :disabled="exportDisabled" @click="chooseExportFormat"><ActionIcon name="export" :size="15" />{{ exporting ? 'Выгрузка…' : 'Выгрузить Excel' }}</button>
           <button v-if="!props.closed" class="registry-button registry-button-primary" type="button" :disabled="!canMutate" @click="createRecord"><ActionIcon name="create" :size="16" />{{ labels.add }}</button>
         </div>
       </div>
@@ -168,24 +172,38 @@ onBeforeUnmount(() => { disposed = true; surfaceVersion++; unregisterGuard(); })
             <ControlFilters :all-label="labels.all" :filters="draftFilters" :applied-filters="appliedFilters" :document-types="filterDocumentTypes" :closed="props.closed" :disabled="app.databaseSwitching" :changed="filtersChanged" :error="filterError" @update="({ field, value }) => draftFilters[field] = value" @apply="applyFilters" @reset="resetFilters" />
             <button v-if="items.length" type="button" class="registry-inline-action registry-column-toggle" :aria-pressed="wideColumns" :aria-label="wideColumns ? 'Уместить столбцы в ширину окна' : 'Показать все столбцы в полной ширине'" :title="wideColumns ? 'Уместить столбцы в ширину окна' : 'Показать все столбцы в полной ширине'" @click="wideColumns = !wideColumns"><Columns3 :size="15" aria-hidden="true" /><span>{{ wideColumns ? 'По ширине окна' : 'Все столбцы' }}</span></button>
           </div>
-          <div v-if="error || notice && unopenedExportPath === null || !yearCalendar.visible && loading || opening" class="registry-status-slot"><div v-if="error" class="registry-error-banner" role="alert"><span :title="error">{{ error }}</span><button type="button" class="registry-inline-action" :disabled="loading" @click="refresh"><RefreshCw :size="12" aria-hidden="true" />Повторить</button></div><p v-else-if="notice && unopenedExportPath === null" class="registry-notice" role="status">{{ notice }}</p><span v-else class="registry-help" role="status">{{ loading ? 'Загрузка…' : 'Открытие карточки…' }}</span></div>
+          <div v-if="listError" class="registry-status-slot registry-error-banner" role="alert">
+            <span :title="listError">{{ listError }}</span>
+            <button type="button" class="registry-inline-action" :disabled="loading" @click="refresh"><RefreshCw :size="12" aria-hidden="true" />Повторить</button>
+          </div>
+          <div v-if="recordError || exportError" class="registry-status-slot registry-error-banner" role="alert">
+            <span v-if="recordError" :title="recordError">{{ recordError }}</span>
+            <span v-if="exportError" :title="exportError">{{ exportError }}</span>
+            <button type="button" class="registry-inline-action" @click="dismissActionErrors">Закрыть</button>
+          </div>
+          <div v-else-if="!yearCalendar.visible && loading || opening" class="registry-status-slot">
+            <span class="registry-help" role="status">{{ loading ? 'Загрузка…' : 'Открытие карточки…' }}</span>
+          </div>
+          <div v-else-if="notice && unopenedExportPath === null" class="registry-status-slot">
+            <p class="registry-notice" role="status">{{ notice }}</p>
+          </div>
           <ExportOpenWarning v-if="unopenedExportPath !== null" :message="`${notice} Файл сохранён.`" :file-path="unopenedExportPath" />
           <ControlYearCalendar v-if="yearCalendar.visible" :year="yearCalendar.year" :events="yearCalendar.events" :today="today"
             :planning="yearCalendar.planning" :closed="props.closed" :loading="yearCalendar.loading" :error="yearCalendar.error"
             @change-year="yearCalendar.selectYear" @retry="yearCalendar.retry" @open-record="openRecord" />
           <ControlTable v-else-if="items.length" :columns="columns" :group-rows="groupRows" :items="items" :sort="sort" :loading="loading" :wide="wideColumns" :today="today"
-            :closed="props.closed" :section-title="sectionTitle" :can-close-control="canMutate && !loading && !opening"
+            :closed="props.closed" :section-title="sectionTitle" :can-close-control="canCloseFromList"
             @sort="changeSort" @open="openRecord" @close-control="closeControlFromList">
             <template #after-title="row"><slot name="after-title" v-bind="row" /></template>
           </ControlTable>
           <div v-else-if="loading" class="registry-empty registry-empty-results" role="status"><RefreshCw :size="28" class="registry-loading-icon" aria-hidden="true" /><h2>Загрузка…</h2></div>
           <div v-else class="registry-empty registry-empty-results">
-            <span v-if="error || hasAppliedFilters || props.closed" class="registry-empty-symbol"><component :is="error ? RefreshCw : hasAppliedFilters ? SearchX : Archive" :size="26" :stroke-width="1.6" aria-hidden="true" /></span>
+            <span v-if="listError || hasAppliedFilters || props.closed" class="registry-empty-symbol"><component :is="listError ? RefreshCw : hasAppliedFilters ? SearchX : Archive" :size="26" :stroke-width="1.6" aria-hidden="true" /></span>
             <img v-else-if="app.appearanceStyle === 'standard'" class="registry-empty-art" :src="registryFolder" alt="" draggable="false" />
             <span v-else class="registry-empty-art registry-theme-art" aria-hidden="true" />
-            <h2>{{ error ? labels.unavailable : hasAppliedFilters ? labels.noResults : props.closed ? labels.emptyClosed : labels.empty }}</h2>
-            <p>{{ error ? 'Повторите загрузку списка.' : hasAppliedFilters ? 'Измените условия фильтров или сбросьте их.' : props.closed ? labels.closedHelp : labels.emptyHelp }}</p>
-            <button v-if="error" type="button" class="registry-button" @click="refresh">Повторить загрузку</button>
+            <h2>{{ listError ? labels.unavailable : hasAppliedFilters ? labels.noResults : props.closed ? labels.emptyClosed : labels.empty }}</h2>
+            <p>{{ listError ? 'Повторите загрузку списка.' : hasAppliedFilters ? 'Измените условия фильтров или сбросьте их.' : props.closed ? labels.closedHelp : labels.emptyHelp }}</p>
+            <button v-if="listError" type="button" class="registry-button" @click="refresh">Повторить загрузку</button>
             <button v-else-if="hasAppliedFilters" type="button" class="registry-button" @click="resetFilters">Сбросить фильтры</button>
             <button v-else-if="!props.closed" type="button" class="registry-button registry-button-primary" :disabled="!canMutate" @click="createRecord">{{ labels.add }}</button>
           </div>

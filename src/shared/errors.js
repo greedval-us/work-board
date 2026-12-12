@@ -1,3 +1,5 @@
+import { APP_NAME } from './constants/runtime.js';
+
 export const ERROR_CODES = Object.freeze({
   APPLICATION: 'APPLICATION',
   APPLICATION_LOCKED: 'APPLICATION_LOCKED',
@@ -26,15 +28,15 @@ const messages = Object.freeze({
   DATABASE_CHANGED: 'Активная база изменилась. Обновите данные и повторите действие.',
   DATABASE_MISSING: 'Файл базы не найден. Выберите другую базу в настройках.',
   DATABASE_NEWER: 'Версия базы данных новее версии приложения.',
-  DATABASE_FOREIGN: 'Выбранный файл не является базой Work Board.',
-  DATABASE_INVALID: 'Не удалось открыть выбранную базу Work Board.',
+  DATABASE_FOREIGN: `Выбранный файл не является базой ${APP_NAME}.`,
+  DATABASE_INVALID: `Не удалось открыть выбранную базу ${APP_NAME}.`,
   DATABASE_EXISTS: 'Этот файл уже существует. Выберите другое имя или откройте базу.',
   DATABASE_UNAVAILABLE: 'База данных недоступна. Проверьте её расположение и повторите действие.',
   DATABASE_LOCKED: 'Файл базы занят. Завершите работу с ним в другом приложении и повторите действие.',
   PERMISSION_DENIED: 'Нет доступа к файлу. Проверьте разрешения и повторите действие.',
   NOT_FOUND: 'Запись не найдена. Обновите данные.',
   UNEXPECTED: 'Не удалось выполнить операцию. Повторите попытку.',
-  IPC_UNAVAILABLE: 'Связь с приложением недоступна. Перезапустите Work Board через Electron.',
+  IPC_UNAVAILABLE: `Связь с приложением недоступна. Перезапустите ${APP_NAME} через Electron.`,
   IPC_PROTOCOL: 'Не удалось получить ответ приложения. Повторите действие.',
 });
 

@@ -95,6 +95,7 @@ test('Ф‑21 keeps a manually entered «от» only once in each number', async
 
 test('Ф‑21 retains the blank lines and verification table of the supplied form', async () => {
   const { xml, tables, history } = await report();
+  assert.deepEqual(xml.match(/\u2007+/g).map(blank => blank.length), [8, 16, 16, 40, 32, 32, 40, 48]);
   assert.deepEqual(tables.map(table => elements(table, 'tr').length), [3, 5, 6, 32]);
   const labels = elements(xml, 'p').map(paragraph => visibleText(paragraph).trim()).filter(Boolean);
   assert.deepEqual(labels, [

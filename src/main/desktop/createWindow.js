@@ -1,12 +1,12 @@
 import { app, BrowserWindow, Menu, nativeTheme } from 'electron';
 import { appPath } from '../runtime/appPaths.js';
-import { DEV_SERVER } from '../../shared/constants/runtime.js';
+import { APP_NAME, DEV_SERVER } from '../../shared/constants/runtime.js';
 import { WINDOW_OPTIONS } from './windowOptions.js';
 import { readWindowAppearance } from './startupAppearance.js';
 
 export function createWindow() {
   const window = new BrowserWindow({
-    title: 'Work Board',
+    title: APP_NAME,
     icon: appPath('build/renderer/icons/app-256.png'),
     ...WINDOW_OPTIONS,
     webPreferences: {

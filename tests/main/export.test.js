@@ -131,6 +131,7 @@ test('Excel colors only overdue intermediate control dates using the local expor
   const rows = ['2026-11-11', '2026-11-12', '2026-11-13', '', undefined].map((nextCheckpoint, index) => ({
     id: index + 1, deadline: '2026-11-11', nextCheckpoint, executor: 'Иванов И.И.',
   }));
+  rows.push({ ...rows[0], id: 6, status: 'completed' });
   const loaded = await reloadWorkbook({ rows, exportedAt: new Date(2026, 10, 12, 0, 30) });
   const data = loaded.getWorksheet('Указания');
   assert.deepEqual([2, 3, 4, 5, 6].map(row => data.getCell(`J${row}`).value ?? ''), [
@@ -138,7 +139,7 @@ test('Excel colors only overdue intermediate control dates using the local expor
   ]);
   assert.deepEqual(data.getCell('J2').font, { name: 'Calibri', size: 13, color: { argb: 'FFB32630' } });
   assert.deepEqual(data.getCell('J2').alignment, { vertical: 'top', wrapText: true });
-  for (const cell of ['H2', 'K2', 'J3', 'J4', 'J5', 'J6']) {
+  for (const cell of ['H2', 'K2', 'J3', 'J4', 'J5', 'J6', 'J7']) {
     assert.equal(data.getCell(cell).font?.color, undefined);
   }
 });

@@ -5,6 +5,7 @@ import { FileText, X } from 'lucide-vue-next';
 import ActionIcon from '../../../ui/ActionIcon.vue';
 import { CONTROL_CARD_OFFICE_LABEL, CONTROL_CARD_OPTION_LABELS } from '../../../../shared/constants/settings.js';
 import { CONTROL_CARD_FIELD_LIMITS, controlCardFields, executorContactFor } from '../../../../shared/controlCard.js';
+import { matchingOption } from '../../../../shared/search.js';
 import { createDialogMotion } from '../../../ui/dialogMotion.js';
 import { useAppStore } from '../../../app/appStore.js';
 import { useControlCardStore } from '../state/controlCardStore.js';
@@ -44,14 +45,14 @@ report.reset();
 const dialog = useTemplateRef('dialog');
 const titleId = useId();
 const helpId = useId();
-const defaults = { ...controlCardFields(props.record, app.executorContacts), office: app.office };
+const defaults = { ...controlCardFields(props.record, app.executorContacts, app.registryOptions.executor), office: app.office };
 const fields = reactive({ ...defaults });
 const closing = shallowRef(false);
 const busy = computed(() => exporting.value || closing.value);
 const motion = createDialogMotion(() => dialog.value);
 
-watch(() => fields.executor.trim().toLowerCase(), (executor) => {
-  Object.assign(fields, executorContactFor(executor, app.executorContacts));
+watch(() => matchingOption(fields.executor.trim(), app.registryOptions.executor) ?? fields.executor.trim(), executor => {
+  Object.assign(fields, executorContactFor(executor, app.executorContacts, app.registryOptions.executor));
 });
 
 async function save() {

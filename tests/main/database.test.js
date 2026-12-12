@@ -268,6 +268,52 @@ test('invalid and case-insensitive duplicate registry options leave settings int
   assert.deepEqual(settings.get(), existing);
 });
 
+test('registry options reject Unicode duplicates but preserve existing spellings and contacts', t => {
+  const { database } = fixture(t);
+  database.open();
+  const settings = settingsFor(database);
+  const first = 'Отдел контроля';
+  const second = 'Отдел\u00a0контроля';
+  for (const field of Object.keys(emptyRegistryOptions)) {
+    settings.addRegistryOption(field, first);
+    assert.throws(() => settings.addRegistryOption(field, second.toUpperCase()), { code: 'VALIDATION' });
+  }
+  const contacts = [
+    { executor: first, department: first, executorPhone: '' },
+    { executor: second, department: '', executorPhone: first },
+  ];
+  new SettingsRepository(database).saveRegistry({
+    registryOptions: { executor: [first, second], office: [first, second] }, executorContacts: contacts, office: second,
+  });
+  assert.equal(settings.get().office, second);
+  assert.deepEqual(settings.get().executorContacts, contacts);
+  settings.updateRegistryOption('executor', second, second, { department: first });
+  assert.deepEqual(settings.get().executorContacts, [contacts[0], { ...contacts[1], department: first, executorPhone: '' }]);
+  settings.updateRegistryOption('executor', second, 'Другой отдел');
+  assert.throws(() => settings.updateRegistryOption('executor', 'Другой отдел', second), { code: 'VALIDATION' });
+  assert.deepEqual(settings.get().registryOptions.executor, [first, 'Другой отдел']);
+});
+
+test('old oversized fields can be kept verbatim while editing other control fields', t => {
+  const { database } = fixture(t);
+  database.open();
+  const base = { controlDate: '2026-10-01', deadline: '2026-11-01', instructionNumber: '1', title: 'Документ', executor: 'Иванов' };
+  const long = 'ю'.repeat(501);
+  for (const [repository, sql, field] of [
+    [new InstructionRepository(database), 'UPDATE instructions SET title = ? WHERE id = ?', 'title'],
+    [new PlanRepository(database), 'UPDATE plans SET plan_item = ? WHERE id = ?', 'planItem'],
+  ]) {
+    assert.throws(() => repository.create({ ...base, [field]: long }), { code: 'VALIDATION' });
+    const { id } = repository.create(base);
+    database.connection.prepare(sql).run(long, id);
+    const updated = repository.update(id, { [field]: long, executionMark: 'Готово' });
+    assert.equal(updated[field], long);
+    assert.equal(updated.executionMark, 'Готово');
+    assert.throws(() => repository.update(id, { [field]: long + '!' }), { code: 'VALIDATION' });
+    assert.equal(repository.update(id, { [field]: 'Новый текст' })[field], 'Новый текст');
+  }
+});
+
 test('registry option renames follow saved instructions and removal preserves values after reopening', (t) => {
   const { database } = fixture(t);
   database.open();

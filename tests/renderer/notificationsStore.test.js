@@ -74,6 +74,24 @@ test('old database replies and popups never leak into the newly selected databas
   assert.deepEqual(store.items, []); assert.equal(store.popup, null); assert.equal(store.error, '');
 });
 
+test('a database switch clears popup history even when the new database has identical reminder keys', async t => {
+  const writes = [];
+  const { app, store } = setup(t, {
+    list: async () => snapshot([reminder()]),
+    acknowledge: async ({ generation }) => {
+      writes.push(generation);
+      return snapshot([reminder({ popupPending: false })]);
+    },
+  });
+  await store.refresh(); await setImmediate();
+  assert.equal(store.popup.items.length, 1);
+  app.database = { ready: true, generation: 2 };
+  assert.equal(store.popup, null);
+  await store.refresh(); await setImmediate();
+  assert.equal(store.popup.items.length, 1);
+  assert.deepEqual(writes, [1, 2]);
+});
+
 test('new daily occurrences alert again but dismissed popups do not repeat after a failed receipt write', async t => {
   let item = reminder(); let writes = 0;
   const { store } = setup(t, {

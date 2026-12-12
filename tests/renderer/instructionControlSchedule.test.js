@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { h, markRaw, nextTick, shallowRef } from 'vue';
+import { createPinia, disposePinia } from 'pinia';
+import { h, markRaw, nextTick, reactive, shallowRef } from 'vue';
 import { loadSfc } from '../helpers/vueSfc.js';
 import { createTreeRenderer, findNode as find } from '../helpers/vueTreeRenderer.js';
 
@@ -47,6 +48,34 @@ async function mountEditor(t, value, options = {}) {
   };
   return { editor, schedule, selectedDate, controlDate, deadline, disabled, ownerDocument, root, row, field, textarea, moveButton, cancelMoveButton, input };
 }
+
+test('a completed but unarchived control keeps unmarked checkpoints editable without overdue warnings', async t => {
+  const component = new URL('../../src/renderer/features/control/ControlRecordFields.vue', import.meta.url);
+  const Fields = await loadSfc(component, { id: 'control-fields-test' });
+  const date = '2000-02-01';
+  const modelValue = reactive({ controlDate: date, deadline: date,
+    controlSchedule: { frequency: 'custom', firstDate: '', customDates: [date], marks: [] } });
+  const root = { children: [] };
+  const pinia = createPinia();
+  const renderer = createTreeRenderer({
+    createElement: type => ({ type, children: [], props: {}, options: [], addEventListener() {}, setCustomValidity() {} }),
+  });
+  const app = renderer.createApp(Fields, {
+    modelValue, record: { status: 'completed', closedAt: null }, titleLabel: 'Указание', selectedCheckpoint: date,
+  });
+  app.use(pinia);
+  app.mount(root);
+  t.after(() => { app.unmount(); disposePinia(pinia); });
+  const row = find(root, node => node.props?.['data-checkpoint-date'] === date);
+  const status = () => find(row, node => node.props?.class?.includes('registry-status')).text;
+  assert.equal(status(), 'Нет отметки');
+  const mark = find(row, node => node.type === 'textarea');
+  assert.equal(mark.props.readonly, false);
+  mark.props.onInput({ target: { value: 'Принято' } });
+  await nextTick();
+  assert.equal(modelValue.controlSchedule.marks[0].text, 'Принято');
+  assert.equal(status(), 'Есть отметка');
+});
 
 test('calendar links focus the exact checkpoint and replacing a historical mark keeps its date', async t => {
   const { editor, schedule, selectedDate, ownerDocument, row } = await mountEditor(t, {
@@ -224,6 +253,8 @@ test('the annual month selector updates the preview independently of the day and
   }, { selectedDate: '2027-08-21', deadline: '2028-12-31' });
   const field = name => find(root, node => node.props?.name === name);
   const month = field('control-month-of-year');
+  assert.ok(find(root, node => node.props?.class?.includes('control-schedule-fields-yearly')));
+  assert.equal(month.props['aria-describedby'], find(root, node => node.props?.class?.includes('control-schedule-day-help')).props.id);
   const setMonth = async (value) => {
     month.props.onChange({ target: { value } });
     await nextTick();
@@ -606,6 +637,22 @@ test('changing cadence keeps conflicting effective dates until a period date is 
   assert.ok(find(root, node => node.text === 'Есть несколько дат. Выберите одну для этого периода.'));
   await input(week, independentMove.to);
   assert.deepEqual(schedule.value.periodDates, { '2026-02-09': independentMove.to });
+});
+
+test('the settings warning opens another preview month and removing the date restores input focus', async t => {
+  const { root, row, controlDate, schedule, ownerDocument } = await mountEditor(t, {
+    frequency: 'custom', firstDate: '', customDates: ['2026-01-12', '2026-02-15'], marks: [],
+  });
+  controlDate.value = '2026-02-01';
+  await nextTick();
+  assert.equal(row('2026-01-12'), undefined);
+  find(root, node => node.type === 'button' && node.text === 'Показать дату').props.onClick();
+  await nextTick();
+  find(row('2026-01-12'), node => node.props?.class?.includes('control-schedule-remove')).props.onClick();
+  await nextTick();
+  assert.deepEqual(schedule.value.customDates, ['2026-02-15']);
+  assert.equal(ownerDocument.activeElement, find(root, node => node.props?.name === 'control-custom-date'));
+  assert.equal(ownerDocument.activeElement.validationMessage, '');
 });
 
 test('out-of-period custom dates remain removable and update browser validity', async t => {

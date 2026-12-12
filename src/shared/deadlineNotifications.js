@@ -2,12 +2,12 @@ import { addCalendarDays, validateDate } from './dates.js';
 import { instructionDeadline } from './registry.js';
 import { INSTRUCTION_STATUS, URGENCY_WINDOW_DAYS } from './constants/registry.js';
 import { iterateControlCheckpoints } from './controlSchedule.js';
-import { isPlanNotification } from './notificationReference.js';
+import { isPlanNotification, notificationOccurrence } from './notificationReference.js';
 
 function notification(kind, record, date, today, scheduledDate = '') {
   return {
     id: `${kind}:${record.id}:${record.createdAt}${scheduledDate ? `:${scheduledDate}` : ''}`,
-    occurrence: `${date}:${today}`,
+    occurrence: notificationOccurrence(date, today),
     kind, recordId: record.id, date, title: record.title,
     ...(kind === 'task' ? {} : { instructionNumber: record.instructionNumber }),
     ...(isPlanNotification(kind) ? { planItem: record.planItem } : {}),

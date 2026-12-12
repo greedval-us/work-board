@@ -65,6 +65,40 @@ test('Excel retains its original rows when data and the selected database change
   assert.equal(workbook.getWorksheet('Указания').getCell('F2').value, 'Original snapshot');
 });
 
+test('Excel asks before replacing a different filename after appending the extension', async t => {
+  const { directory, dialog, service, openedPaths } = await fixture(t);
+  const selected = path.join(directory, 'report');
+  const filePath = selected + '.xlsx';
+  await writeFile(filePath, 'original');
+  dialog.showSaveDialog = async () => ({ filePath: selected });
+  const prompts = [];
+  dialog.showMessageBox = async (_window, options) => {
+    prompts.push(options.detail);
+    assert.equal(options.defaultId, options.cancelId);
+    return { response: options.cancelId };
+  };
+  assert.equal((await service.export({ generation: 1 })).cancelled, true);
+  assert.deepEqual(prompts, [filePath]);
+  assert.equal(await readFile(filePath, 'utf8'), 'original');
+  assert.deepEqual(openedPaths, []);
+  dialog.showMessageBox = async () => ({ response: 1 });
+  assert.equal((await service.export({ generation: 1 })).filePath, filePath);
+  assert.deepEqual(openedPaths, [filePath]);
+});
+
+test('Excel preserves a newly created file even when the dialog returned the final extension', async t => {
+  const { directory, service, openedPaths } = await fixture(t);
+  const destination = path.join(directory, 'export.xlsx');
+  t.mock.method(filesystem, 'writeFile', async (...args) => {
+    await writeFile(...args);
+    await writeFile(destination, 'another export');
+  });
+  await assert.rejects(service.export({ generation: 1 }), { code: 'VALIDATION' });
+  assert.equal(await readFile(destination, 'utf8'), 'another export');
+  assert.deepEqual((await readdir(directory)).sort(), ['board.xlsx', 'export.xlsx']);
+  assert.deepEqual(openedPaths, []);
+});
+
 test('Excel cancellation leaves the filesystem unchanged', async t => {
   const { directory, dialog, service, openedPaths } = await fixture(t);
   dialog.showSaveDialog = async () => ({ canceled: true });
@@ -104,6 +138,14 @@ test('locking while the workbook is written preserves the previous export', asyn
   assert.equal(await readFile(destination, 'utf8'), 'previous export');
   assert.deepEqual((await readdir(directory)).sort(), ['board.xlsx', 'export.xlsx']);
   assert.deepEqual(openedPaths, []);
+});
+
+test('the export builds the ExcelJS workbook outside the main process event loop', async t => {
+  const { service, openedPaths } = await fixture(t);
+  t.mock.method(ExcelJS.Workbook.prototype, 'addWorksheet', () => assert.fail('main thread built the workbook'));
+  const result = await service.export({ generation: 1 });
+  assert.equal(result.opened, true);
+  assert.deepEqual(openedPaths, [result.filePath]);
 });
 
 test('Excel opens each report type only once its final workbook can be read', async t => {

@@ -8,7 +8,8 @@ import { addScheduleCustomDate, changeScheduleFirstDate, changeScheduleFrequency
   effectiveCustomDates, removeScheduleCustomDate } from './controlScheduleDraft.js';
 import { firstScheduledMonth, inControlPeriod, startingMonth } from './controlScheduleView.js';
 
-export function useControlScheduleSettings(schedule, props, { customDateInput, showMonth, onRemoveDate }) {
+export function useControlScheduleSettings(schedule, props, { showMonth, onRemoveDate }) {
+  const customDateInput = shallowRef(null);
   const customDate = shallowRef('');
   const savedRule = shallowRef(Boolean(schedule.value.firstDate || !schedule.value.periodDates));
   const recurring = computed(() => schedule.value.frequency && schedule.value.frequency !== 'custom');
@@ -100,6 +101,8 @@ export function useControlScheduleSettings(schedule, props, { customDateInput, s
   });
 
   return {
+    setCustomDateInput(input) { customDateInput.value = input; },
+    selectCustomDate(value) { customDate.value = value; },
     customDate, recurring, legacyRecurrence, invalidFirstDate, weekly, yearly, dayOfMonthSupported, custom, configuredDates,
     invalidCheckpointDate, duplicateDate, canAddDate, selectFrequency, selectFirstDate, selectDayOfMonth,
     selectMonthOfYear, selectDayOfWeek, addCustomDate, removeCustomDate,

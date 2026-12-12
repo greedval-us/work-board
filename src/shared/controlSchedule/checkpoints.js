@@ -1,7 +1,7 @@
 import { DATE_LIMITS } from '../constants/dates.js';
 import { isDate } from '../dates.js';
 import { isControlPeriodOverridden } from './periods.js';
-import { isScheduledDate, scheduledDates } from './recurrence.js';
+import { scheduledDateLookup, scheduledDates } from './recurrence.js';
 
 function scheduleMoves(schedule) {
   return new Map((schedule.moves ?? []).filter(move => isDate(move.from) && isDate(move.to))
@@ -10,9 +10,10 @@ function scheduleMoves(schedule) {
 
 function changedPlan(schedule, moves, from, to, deadline) {
   const changed = new Map();
+  const scheduled = scheduledDateLookup(schedule, deadline);
   for (const [originalDate, date] of moves) {
     if (date >= from && date <= to && !isControlPeriodOverridden(schedule, date)
-      && isScheduledDate(schedule, originalDate, deadline)) {
+      && scheduled(originalDate)) {
       changed.set(date, originalDate);
     }
   }

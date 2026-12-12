@@ -3,8 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useT
 import { RotateCcw, X } from 'lucide-vue-next';
 import ActionIcon from '../../../ui/ActionIcon.vue';
 import { CHECKPOINT_FILTER_LABELS } from '../../../../shared/registry.js';
+import { CONTROL_FILTER_LIMITS as FILTER_LIMITS } from '../../../../shared/constants/control.js';
 import { INSTRUCTION_OPTION_LABELS } from '../../../../shared/constants/settings.js';
-const FILTER_LIMITS = Object.freeze({ instructionNumber: 200, executor: 200, executionMark: 500 });
 
 const FILTER_POPOVER = Object.freeze({ MAX_WIDTH: 720, VIEWPORT_MARGIN: 16, ANCHOR_GAP: 8, MIN_VISIBLE_HEIGHT: 220 });
 

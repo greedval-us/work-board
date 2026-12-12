@@ -13,10 +13,10 @@ export class ControlCardExportService {
     this.database.assertGeneration(generation);
     const record = this.instructions.get(validateId(id));
     if (!record) throw new AppError('Указание не найдено.', 'NOT_FOUND');
-    const { executorContacts, office = '' } = this.settings.get();
+    const { executorContacts, registryOptions, office = '' } = this.settings.get();
     const defaults = {
       ...controlCardFields(record),
-      ...executorContactFor(fields?.executor ?? record.executor, executorContacts),
+      ...executorContactFor(fields?.executor ?? record.executor, executorContacts, registryOptions?.executor),
       office,
     };
     const values = normalizeControlCardFields(fields, defaults);
