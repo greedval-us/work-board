@@ -87,6 +87,83 @@ test('the task agenda respects date limits and moves before a series start', (t)
   }
 });
 
+test('task pages filter the effective occurrence of each series and keep month repetitions distinct', t => {
+  const { tasks } = fixture(t);
+  const agendaDate = '2026-11-16';
+  const one = tasks.create({ date: agendaDate, title: 'Без повтора' });
+  const weekly = tasks.create({ date: agendaDate, title: 'Повтор', recurrence: { frequency: 'weekly' } });
+  tasks.moveOccurrence(weekly.id, agendaDate, '2026-11-17');
+  tasks.updateOccurrence(weekly.id, '2026-11-17', true);
+  const completed = tasks.list({ agendaDate, status: 'completed', page: 1 });
+  assert.equal(completed.total, 1);
+  assert.deepEqual(completed.items, [tasks.get(weekly.id, '2026-11-17')]);
+  assert.deepEqual(tasks.list({ agendaDate, status: 'open', page: 1 }).items, [one]);
+  const month = tasks.list({ month: '2026-11', status: 'open', page: 1 });
+  assert.equal(month.total, 3);
+  assert.deepEqual(month.items, [one, tasks.get(weekly.id, '2026-11-23'), tasks.get(weekly.id, '2026-11-30')]);
+});
+
+test('task pages bound the IPC reply, clamp the last page and preserve unpaged reads', t => {
+  const { tasks } = fixture(t);
+  const agendaDate = '2026-11-16';
+  for (let n = 0; n < 101; n++) tasks.create({ date: agendaDate, title: `Задача ${n}` });
+  const all = tasks.list({ agendaDate });
+  const first = tasks.list({ agendaDate, page: 1, limit: 10_000 });
+  const last = tasks.list({ agendaDate, page: 3 });
+  assert.equal(all.length, 101);
+  assert.equal(first.total, 101);
+  assert.equal(first.items.length, 100);
+  assert.equal(first.pageCount, 2);
+  assert.equal(last.page, 2);
+  assert.deepEqual([...first.items, ...last.items], all);
+  for (const invalid of [{ page: 0 }, { page: 1.5 }, { page: '1' }, { page: 1, status: 'unknown' }]) {
+    assert.throws(() => tasks.list({ agendaDate, ...invalid }), { code: 'VALIDATION' });
+  }
+});
+
+test('agenda pages read only the selected task details and match unpaged results across moves and statuses', t => {
+  const { connection, tasks } = fixture(t);
+  const agendaDate = '2026-11-16';
+  for (let n = 0; n < 205; n++) {
+    tasks.create({ date: n % 3 ? agendaDate : '2026-11-18', title: String(n), description: 'Отчёт', completed: n % 2 === 0 });
+  }
+  const weekly = tasks.create({ date: agendaDate, title: 'Еженедельно', recurrence: { frequency: 'weekly' } });
+  tasks.updateOccurrence(weekly.id, agendaDate, true);
+  tasks.moveOccurrence(weekly.id, agendaDate, '2026-11-17');
+  const old = tasks.create({ date: '2026-11-01', title: 'Ранее', recurrence: { frequency: 'custom' } });
+  tasks.moveOccurrence(old.id, '2026-11-01', '2026-11-02');
+  const expected = ['all', 'open', 'completed'].map(status => [status, tasks.list({ agendaDate, status })]);
+  const prepare = connection.prepare.bind(connection);
+  let detailsRead = 0;
+  t.mock.method(connection, 'prepare', sql => {
+    const statement = prepare(sql);
+    if (/\bdescription\b/i.test(sql)) {
+      const all = statement.all.bind(statement);
+      t.mock.method(statement, 'all', (...args) => {
+        const rows = all(...args);
+        detailsRead += rows.length;
+        return rows;
+      });
+    }
+    return statement;
+  });
+  for (const [status, rows] of expected) {
+    const pageCount = Math.ceil(rows.length / 100);
+    const items = [];
+    for (let page = 1; page <= pageCount; page++) {
+      detailsRead = 0;
+      const result = tasks.list({ agendaDate, status, page });
+      assert.equal(detailsRead, result.items.length);
+      assert.equal(result.total, rows.length);
+      assert.equal(result.pageCount, pageCount);
+      assert.equal(result.hasSeries, true);
+      items.push(...result.items);
+    }
+    assert.deepEqual(items, rows);
+  }
+  assert.throws(() => tasks.list({ agendaDate, month: '2026-11', page: 1 }), { code: 'VALIDATION' });
+});
+
 test('a task month returns all effective occurrences and reflects moves across months', (t) => {
   const { tasks } = fixture(t);
   const series = tasks.create({ date: '2028-01-31', title: 'Проверка', recurrence: { frequency: 'monthly' } });

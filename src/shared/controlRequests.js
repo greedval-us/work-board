@@ -25,8 +25,7 @@ export function normalizeFilters(value = {}) {
   return filters;
 }
 
-export function normalizeControlListRequest(value, columns) {
-  const data = record(value, 'Запрос списка');
+function normalizeSort(data, columns) {
   const sort = data.sort === undefined ? {} : record(data.sort, 'Сортировка');
   const field = sort.field === undefined ? REGISTRY_DEFAULT_SORT.field : sort.field;
   const direction = sort.direction === undefined ? REGISTRY_DEFAULT_SORT.direction : sort.direction;
@@ -34,13 +33,19 @@ export function normalizeControlListRequest(value, columns) {
     throw new ValidationError('Недопустимое поле сортировки.');
   }
   if (!SORT_DIRECTIONS.includes(direction)) throw new ValidationError('Недопустимое направление сортировки.');
+  return { field, direction };
+}
+
+export function normalizeControlListRequest(value, columns) {
+  const data = record(value, 'Запрос списка');
+  const sort = normalizeSort(data, columns);
   const offset = data.offset === undefined ? REGISTRY_PAGINATION.DEFAULT_OFFSET : data.offset;
   const limit = data.limit === undefined ? REGISTRY_PAGINATION.DEFAULT_SIZE : data.limit;
   const { closed = false } = data;
   if (!Number.isSafeInteger(offset) || offset < 0) throw new ValidationError('Некорректное смещение страницы.');
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > REGISTRY_PAGINATION.MAX_SIZE) throw new ValidationError(`Размер страницы должен быть от 1 до ${REGISTRY_PAGINATION.MAX_SIZE}.`);
   if (typeof closed !== 'boolean') throw new ValidationError('Некорректный раздел контроля.');
-  const request = { filters: normalizeFilters(data.filters), sort: { field, direction }, offset, limit, closed };
+  const request = { filters: normalizeFilters(data.filters), sort, offset, limit, closed };
   if (data.today !== undefined) request.today = validateDate(data.today);
   return request;
 }

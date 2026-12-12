@@ -43,55 +43,56 @@ function wrappedLines(text, width) {
   return lines;
 }
 
-export function fitTable(sheet) {
-  const filterPadding = sheet.autoFilter ? config.FILTER_PADDING : 0;
-  const widths = sheet.columns.map(({ header }) => lineWidth(header) * BOLD_WIDTH_SCALE + config.CELL_PADDING + filterPadding);
-  sheet.eachRow((row, index) => {
-    if (index === config.HEADER_ROW) return;
-    row.eachCell((cell, column) => {
-      for (const line of textLines(cell.value)) {
-        widths[column - 1] = Math.max(widths[column - 1], lineWidth(line) + config.CELL_PADDING);
+// Streaming sheets write widths with the first row. Measure the snapshot before creating any cells.
+function columnWidths(columns, rows, format, filterPadding) {
+  const widths = columns.map(({ label }) => lineWidth(label) * BOLD_WIDTH_SCALE + config.CELL_PADDING + filterPadding);
+  for (const item of rows) {
+    const values = format(item);
+    for (const [index, column] of columns.entries()) {
+      if (widths[index] >= config.MAX_COLUMN_WIDTH) continue;
+      for (const line of textLines(values[column.key])) {
+        widths[index] = Math.max(widths[index], lineWidth(line) + config.CELL_PADDING);
       }
-    });
-  });
-  for (let index = 0; index < widths.length; index++) {
-    widths[index] = Math.max(config.MIN_COLUMN_WIDTH, Math.min(config.MAX_COLUMN_WIDTH, Math.ceil(widths[index])));
-    sheet.getColumn(index + 1).width = widths[index];
-  }
-  sheet.eachRow((row, index) => {
-    const isHeader = index === config.HEADER_ROW;
-    let lines = 1;
-    for (let column = 0; column < widths.length; column++) {
-      const cell = row.getCell(column + 1);
-      cell.border = TABLE_BORDER;
-      const width = widths[column] - config.CELL_PADDING - (isHeader ? filterPadding : 0);
-      const capacity = isHeader ? width / BOLD_WIDTH_SCALE : width;
-      const height = textLines(cell.value).reduce((count, line) => count + wrappedLines(line, capacity), 0);
-      lines = Math.max(lines, height);
     }
-    row.height = Math.min(config.MAX_ROW_HEIGHT, lines * config.LINE_HEIGHT + config.ROW_PADDING);
-  });
+  }
+  return widths.map(width => Math.max(config.MIN_COLUMN_WIDTH, Math.min(config.MAX_COLUMN_WIDTH, Math.ceil(width))));
 }
 
-export function addTableSheet(workbook, name, columns, { autoFilter = false } = {}) {
-  const sheet = workbook.addWorksheet(name);
-  sheet.columns = columns.map(({ key, label }) => ({ key, header: label }));
+function fitRow(row, widths, padding, scale) {
+  let lines = 1;
+  for (let column = 0; column < widths.length; column++) {
+    const cell = row.getCell(column + 1);
+    cell.border = TABLE_BORDER;
+    const capacity = (widths[column] - config.CELL_PADDING - padding) / scale;
+    const height = textLines(cell.value).reduce((count, line) => count + wrappedLines(line, capacity), 0);
+    lines = Math.max(lines, height);
+  }
+  row.height = Math.min(config.MAX_ROW_HEIGHT, lines * config.LINE_HEIGHT + config.ROW_PADDING);
+}
+
+export function createTableWriter(workbook, name, columns, rows, { autoFilter = false, format = item => item, decorate } = {}) {
+  const filterPadding = autoFilter ? config.FILTER_PADDING : 0;
+  const widths = columnWidths(columns, rows, format, filterPadding);
+  const views = autoFilter ? [{ state: 'frozen', ySplit: config.HEADER_ROW }] : [];
+  const sheet = workbook.addWorksheet(name, { views });
+  sheet.columns = columns.map(({ key, label }, index) => ({ key, header: label, width: widths[index] }));
   const header = sheet.getRow(config.HEADER_ROW);
   header.alignment = ALIGNMENT;
   header.font = { ...FONT, bold: true };
 
   if (autoFilter) {
-    sheet.views = [{ state: 'frozen', ySplit: config.HEADER_ROW }];
     sheet.autoFilter = { from: { row: config.HEADER_ROW, column: 1 }, to: { row: config.HEADER_ROW, column: columns.length } };
     header.font = { ...header.font, color: { argb: config.HEADER_TEXT_COLOR } };
     header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: config.HEADER_FILL_COLOR } };
   }
-  return sheet;
-}
-
-export function addTableRow(sheet, values) {
-  const row = sheet.addRow(values);
-  row.alignment = ALIGNMENT;
-  row.font = FONT;
-  return row;
+  fitRow(header, widths, filterPadding, BOLD_WIDTH_SCALE);
+  header.commit();
+  return item => {
+    const row = sheet.addRow(format(item));
+    row.alignment = ALIGNMENT;
+    row.font = FONT;
+    decorate?.(row, item);
+    fitRow(row, widths, 0, 1);
+    row.commit();
+  };
 }

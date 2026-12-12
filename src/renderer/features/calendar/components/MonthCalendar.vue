@@ -20,15 +20,32 @@ const visibleDays = computed(() => {
   return props.days.slice(0, Math.max(CALENDAR_LAYOUT.MIN_VISIBLE_WEEKS, Math.ceil((finalDay + 1) / CALENDAR_LAYOUT.DAYS_PER_WEEK)) * CALENDAR_LAYOUT.DAYS_PER_WEEK);
 });
 const weekCount = computed(() => Math.ceil(visibleDays.value.length / CALENDAR_LAYOUT.DAYS_PER_WEEK));
+function planSummary(day, overduePlans, enabled) {
+  const planDeadlines = (day.plans ?? 0) + (day.completedPlans ?? 0);
+  const planChecks = (day.planCheckpoints ?? 0) + (day.completedPlanCheckpoints ?? 0);
+  const planCount = enabled ? planDeadlines + planChecks : 0;
+  const planLabel = planCount ? [`Сроки планов: ${planDeadlines}`, `проверки планов: ${planChecks}`,
+    overduePlans && `просрочено: ${overduePlans}`].filter(Boolean).join(', ') : '';
+  return { planCount, planLabel };
+}
+
+function accessibleDayLabel(day, today, planLabel, urgencyLabel) {
+  return [
+    day.date, `контролей: ${day.controls}`, `невыполненных задач: ${day.tasks}`,
+    day.completedTasks && `выполненных задач: ${day.completedTasks}`,
+    day.checkpoints && `промежуточных сроков без отметки: ${day.checkpoints}`,
+    day.completedCheckpoints && `промежуточных сроков с отметкой: ${day.completedCheckpoints}`,
+    planLabel,
+    urgencyLabel,
+    day.date === today && 'сегодня',
+  ].filter(Boolean).join(', ');
+}
+
 const days = computed(() => visibleDays.value.map((day) => {
   const { activeChecks, overduePlans, urgency } = calendarDayUrgency(day, props.today, props.planningEnabled);
   const controlHighlight = urgency?.tone === 'danger' || urgency?.tone === 'warning';
   const hasTasks = Boolean(day.tasks || day.completedTasks);
-  const planDeadlines = (day.plans ?? 0) + (day.completedPlans ?? 0);
-  const planChecks = (day.planCheckpoints ?? 0) + (day.completedPlanCheckpoints ?? 0);
-  const planCount = props.planningEnabled ? planDeadlines + planChecks : 0;
-  const planLabel = planCount ? [`Сроки планов: ${planDeadlines}`, `проверки планов: ${planChecks}`,
-    overduePlans && `просрочено: ${overduePlans}`].filter(Boolean).join(', ') : '';
+  const { planCount, planLabel } = planSummary(day, overduePlans, props.planningEnabled);
   return {
     ...day,
     controlTone: urgency?.tone,
@@ -38,15 +55,7 @@ const days = computed(() => visibleDays.value.map((day) => {
     hasTasks,
     planCount,
     planLabel,
-    ariaLabel: [
-      day.date, `контролей: ${day.controls}`, `невыполненных задач: ${day.tasks}`,
-      day.completedTasks && `выполненных задач: ${day.completedTasks}`,
-      day.checkpoints && `промежуточных сроков без отметки: ${day.checkpoints}`,
-      day.completedCheckpoints && `промежуточных сроков с отметкой: ${day.completedCheckpoints}`,
-      planLabel,
-      controlHighlight && urgency.label,
-      day.date === props.today && 'сегодня',
-    ].filter(Boolean).join(', '),
+    ariaLabel: accessibleDayLabel(day, props.today, planLabel, controlHighlight && urgency.label),
   };
 }));
 

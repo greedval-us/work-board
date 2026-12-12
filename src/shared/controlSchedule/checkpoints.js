@@ -44,6 +44,14 @@ function* mergeDates(baseDates, savedDates) {
   }
 }
 
+function checkpoint(date, scheduled, originalDate, mark) {
+  return {
+    date, mark: mark?.text ?? '', scheduled,
+    ...(originalDate ? { originalDate } : {}),
+    ...(mark?.actualDate ? { actualDate: mark.actualDate } : {}),
+  };
+}
+
 export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
   if (!schedule || !isDate(from) || !isDate(to) || from > to) return;
   const lastScheduledDate = isDate(deadline) && deadline < to ? deadline : to;
@@ -59,13 +67,7 @@ export function* iterateControlCheckpoints(schedule, { from, to, deadline }) {
     const scheduled = changed.has(date)
       || (isBaseDate && !moves.has(date) && !isControlPeriodOverridden(schedule, date));
     const mark = marks.get(date);
-    if (scheduled || mark) {
-      yield {
-        date, mark: mark?.text ?? '', scheduled,
-        ...(originalDate ? { originalDate } : {}),
-        ...(mark?.actualDate ? { actualDate: mark.actualDate } : {}),
-      };
-    }
+    if (scheduled || mark) yield checkpoint(date, scheduled, originalDate, mark);
   }
 }
 

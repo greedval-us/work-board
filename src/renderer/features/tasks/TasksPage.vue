@@ -1,8 +1,9 @@
 <script setup>
-import { computed, shallowRef } from 'vue';
+import { computed, useTemplateRef, watch } from 'vue';
 import { ListTodo, RefreshCw, Repeat2 } from 'lucide-vue-next';
 import ActionIcon from '../../ui/ActionIcon.vue';
 import { DATE_LIMITS } from '../../../shared/constants/dates.js';
+import { TASK_STATUS_FILTERS as filters } from '../../../shared/constants/taskList.js';
 import { formatDate, isDate } from '../../../shared/dates.js';
 import { TASK_PRIORITIES, TASK_PRIORITY } from '../../../shared/registry.js';
 import { TASK_RECURRENCE_FREQUENCIES } from '../../../shared/taskRecurrence.js';
@@ -14,16 +15,15 @@ import './tasks.css';
 
 const app = useAppStore();
 const {
-  ready, tasks, loading, error, taskError, busyTaskId, today, month, editing, editor,
-  refresh, newTask, editTask, closeTask, saveTask, removeTask, moveTaskOccurrence, toggleTask,
+  ready, tasks, result, loading, error, taskError, busyTaskId, today, month, status, editing, editor,
+  refresh, loadPage, newTask, editTask, closeTask, saveTask, removeTask, moveTaskOccurrence, toggleTask,
 } = useTaskWorkspace({ app });
 
-const filters = { all: 'Все', open: 'В работе', completed: 'Выполненные' };
-const status = shallowRef('all');
-const filterIndex = computed(() => Object.keys(filters).indexOf(status.value));
-const visibleTasks = computed(() => status.value === 'all' ? tasks.value
-  : tasks.value.filter(task => task.completed === (status.value === 'completed')));
-const showsSeriesOverview = computed(() => !month.value && tasks.value.some(task => task.recurrence));
+const filterKeys = Object.keys(filters);
+const filterIndex = computed(() => filterKeys.indexOf(status.value));
+const scroller = useTemplateRef('scroller');
+watch(() => result.value.page, () => { if (scroller.value) scroller.value.scrollTop = 0; }, { flush: 'post' });
+const showsSeriesOverview = computed(() => !month.value && result.value.hasSeries);
 const emptyMessage = computed(() => {
   if (status.value === 'completed') return 'Выполненных задач пока нет.';
   if (status.value === 'open') return 'Задач в работе нет.';
@@ -47,7 +47,7 @@ function changeCompletion(event, task) {
     <header class="tasks-toolbar">
       <div class="tasks-title">
         <PageHeading title="Задачи" />
-        <span v-if="ready && !loading && !error" class="tasks-count" :aria-label="`Задач в списке: ${visibleTasks.length}`">{{ visibleTasks.length }}</span>
+        <span v-if="ready && !loading && !error" class="tasks-count" :aria-label="`Задач в списке: ${result.total}`">{{ result.total }}</span>
       </div>
       <button v-if="ready" type="button" class="calendar-button calendar-button-primary" :disabled="app.databaseSwitching" @click="newTask">
         <ActionIcon name="create" :size="17" /> Новая задача
@@ -58,12 +58,12 @@ function changeCompletion(event, task) {
       <span class="empty-icon"><ListTodo :size="28" aria-hidden="true" /></span>
       <h2>Выберите базу данных</h2>
       <p>{{ app.database?.message || 'Откройте или создайте базу данных, чтобы работать с задачами.' }}</p>
-      <RouterLink class="calendar-button calendar-button-primary" to="/settings">Открыть настройки</RouterLink>
+      <RouterLink class="calendar-button calendar-button-primary" :to="{ name: 'Settings' }">Открыть настройки</RouterLink>
     </div>
 
     <section v-else class="tasks-workspace" aria-label="Список задач">
       <div class="tasks-filters">
-        <div class="tasks-status-filter" role="group" aria-label="Статус задач" :style="{ '--filter-index': filterIndex }">
+        <div class="tasks-status-filter" role="group" aria-label="Статус задач" :style="{ '--filter-index': filterIndex, '--filter-count': filterKeys.length }">
           <button v-for="(label, value) in filters" :key="value" type="button" :aria-pressed="status === value" @click="status = value">
             {{ label }}
           </button>
@@ -77,19 +77,19 @@ function changeCompletion(event, task) {
           <button v-if="month" type="button" class="calendar-button" @click="month = ''">Все даты</button>
         </div>
       </div>
-      <div class="tasks-results" role="region" aria-label="Задачи по выбранным фильтрам" tabindex="0" :aria-busy="loading">
+      <div ref="scroller" class="tasks-results" role="region" aria-label="Задачи по выбранным фильтрам" tabindex="0" :aria-busy="loading">
         <div v-if="error" class="tasks-error" role="alert">
           <p>{{ error }}</p>
           <button type="button" class="calendar-button" @click="refresh"><RefreshCw :size="15" aria-hidden="true" /> Повторить</button>
         </div>
         <p v-if="taskError" class="tasks-error" role="alert">{{ taskError }}</p>
         <p v-if="loading && !tasks.length" class="tasks-empty" role="status">Загружаем задачи…</p>
-        <div v-else-if="!error && !visibleTasks.length" class="tasks-empty" role="status">
+        <div v-else-if="!error && !tasks.length" class="tasks-empty" role="status">
           <ListTodo :size="26" :stroke-width="1.5" aria-hidden="true" />
           <p>{{ emptyMessage }}</p>
         </div>
-        <ul v-if="visibleTasks.length" class="tasks-list">
-          <li v-for="task in visibleTasks" :key="`${task.id}:${task.date}`" class="task-row" :class="{ 'task-row-completed': task.completed }"
+        <ul v-if="tasks.length" class="tasks-list">
+          <li v-for="task in tasks" :key="`${task.id}:${task.date}`" class="task-row" :class="{ 'task-row-completed': task.completed }"
             :data-task-id="task.id" :data-task-date="task.date">
             <input type="checkbox" class="task-row-check" :checked="task.completed" :disabled="loading || app.databaseSwitching || busyTaskId !== null"
               :aria-label="`${task.completed ? 'Вернуть в работу' : 'Отметить выполненной'}: ${task.title}${task.recurrence ? `, ${formatDate(task.date)}` : ''}`"
@@ -112,6 +112,13 @@ function changeCompletion(event, task) {
         </ul>
         <p v-if="showsSeriesOverview" class="tasks-list-help">Показано по одному повторению каждой серии. Выберите месяц, чтобы увидеть все повторения за этот месяц.</p>
       </div>
+      <nav v-if="result.pageCount > 1" class="tasks-pagination" aria-label="Страницы задач">
+        <span role="status">Страница {{ result.page }} из {{ result.pageCount }}</span>
+        <button type="button" class="calendar-button" :disabled="loading || app.databaseSwitching || result.page === 1"
+          @click="loadPage(result.page - 1)">Назад</button>
+        <button type="button" class="calendar-button" :disabled="loading || app.databaseSwitching || result.page === result.pageCount"
+          @click="loadPage(result.page + 1)">Далее</button>
+      </nav>
     </section>
 
     <TaskDialog v-if="editing" :key="`${editing.generation}:${editing.task?.id ?? 'new'}:${editing.date}`" ref="editor"

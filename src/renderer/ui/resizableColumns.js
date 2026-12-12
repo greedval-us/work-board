@@ -120,7 +120,7 @@ function createController(table) {
     const headers = Array.from(table.tHead.rows[0].cells);
     const entries = headers.map(header => {
       const label = header.getAttribute('aria-label') || header.title || header.textContent.trim();
-      return { header, label, id: header.dataset.column || label };
+      return { header, label, id: header.dataset.widthKey || header.dataset.column || label };
     });
     const key = 'work-board.column-widths.v1.' + JSON.stringify([scope, entries.map(entry => entry.id)]);
     if (key === storageKey && entries.every((entry, i) =>

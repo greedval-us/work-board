@@ -9,7 +9,7 @@ export default [
       'no-unreachable': 'error',
       'no-dupe-keys': 'error',
       'max-depth': ['error', 4],
-      complexity: ['error', 20],
+      complexity: ['error', 15],
     },
   },
 ];

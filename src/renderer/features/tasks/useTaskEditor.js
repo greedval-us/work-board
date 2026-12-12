@@ -25,12 +25,13 @@ function createRecurrenceDraft(recurrence) {
 }
 
 function useTaskDraft(task, date) {
-  const editingStart = !task?.seriesDate || task.seriesDate === task.date;
+  const source = task ?? {};
+  const editingStart = !source.seriesDate || source.seriesDate === source.date;
   const draft = reactive({
-    title: task?.title ?? '', date: task?.seriesDate ?? task?.date ?? date, description: task?.description ?? '',
-    priority: task?.priority ?? TASK_PRIORITY.NORMAL,
-    completed: editingStart && (task?.completed ?? false),
-    recurrence: createRecurrenceDraft(task?.recurrence),
+    title: source.title ?? '', date: source.seriesDate ?? source.date ?? date, description: source.description ?? '',
+    priority: source.priority ?? TASK_PRIORITY.NORMAL,
+    completed: editingStart && (source.completed ?? false),
+    recurrence: createRecurrenceDraft(source.recurrence),
   });
   const recurring = computed(() => Boolean(draft.recurrence.frequency));
   const recurrence = computed(() => scheduleFromDraft(draft.recurrence));

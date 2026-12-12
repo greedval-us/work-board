@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as asar from '@electron/asar';
 import { NtExecutable, NtExecutableResource } from 'pe-library';
 import modernPackaging from '../electron-builder.config.cjs';
+import { LEGACY_ELECTRON } from '../src/shared/constants/runtime.js';
 import { REGISTRY_REPORT } from '../src/main/exports/excel/workbookConfig.js';
 import {
   PROJECT_ROOT as root, createElectronEnvironment, readProjectMetadata, runProcess, TemporaryDirectory,
@@ -90,7 +91,7 @@ const runtimeCheck = `
   assert.equal(process.arch, expectedArchitecture);
   const archive = path.join(path.dirname(process.execPath), 'resources/app.asar');
   const isLegacy = databaseBackend === 'better-sqlite3';
-  if (isLegacy) assert.equal(process.versions.modules, '110');
+  if (isLegacy) assert.equal(process.versions.modules, ${JSON.stringify(LEGACY_ELECTRON.abi)});
   const DatabaseSync = isLegacy
     ? require(path.join(archive, 'node_modules/better-sqlite3'))
     : require('node:sqlite').DatabaseSync;

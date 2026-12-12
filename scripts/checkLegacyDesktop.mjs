@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'vite';
 import packaging from '../electron-builder.legacy.config.cjs';
+import { LEGACY_ELECTRON } from '../src/shared/constants/runtime.js';
 import { createLegacyBuildConfig } from '../vite.legacy.config.js';
 import { DESKTOP_SCENARIOS } from './lib/desktopScenarios.mjs';
 import {
@@ -27,7 +28,7 @@ function writeRuntimeEntry(filename, body) {
     assert.equal(process.platform, 'win32');
     assert.equal(process.arch, 'ia32');
     assert.equal(process.versions.electron, ${JSON.stringify(packaging.electronVersion)});
-    assert.equal(process.versions.modules, '110');
+    assert.equal(process.versions.modules, ${JSON.stringify(LEGACY_ELECTRON.abi)});
     ${body}
   `);
 }

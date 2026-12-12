@@ -5,14 +5,20 @@ import { AppError } from '../errors/AppError.js';
  * @template Result
  * @param {{assertGeneration: (generation: number) => void}} database
  * @param {(request: Request) => Result} operation
- * @returns {(payload: Request) => Result}
+ * @returns {((payload: Request) => Result) & {assertRequest: (payload: Request) => void}}
  */
 export function guardDatabaseRequest(database, operation) {
-  return payload => {
+  function assertRequest(payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       throw new AppError('Некорректный запрос.', 'VALIDATION');
     }
     database.assertGeneration(payload.generation);
+  }
+  const guarded = payload => {
+    assertRequest(payload);
     return operation(payload);
   };
+  // A write waiting behind another request must pass the same checks before it can queue.
+  guarded.assertRequest = assertRequest;
+  return guarded;
 }

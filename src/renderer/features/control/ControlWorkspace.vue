@@ -76,7 +76,7 @@ defineExpose({ requestClose });
           <div class="registry-setup-content">
             <h2 id="registry-setup-title">Выберите базу данных</h2>
             <p>{{ app.database?.message || 'Создайте базу данных или откройте существующий файл.' }}</p>
-            <RouterLink v-if="app.database?.message" class="registry-setup-link" to="/settings">Настройки хранилища</RouterLink>
+            <RouterLink v-if="app.database?.message" class="registry-setup-link" :to="{ name: 'Settings' }">Настройки хранилища</RouterLink>
           </div>
           <div class="registry-setup-footer">
             <p v-if="app.databaseSwitching" class="registry-setup-note" role="status">Выбор базы данных…</p>
@@ -119,9 +119,7 @@ defineExpose({ requestClose });
             @change-year="yearCalendar.selectYear" @retry="yearCalendar.retry" @open-record="openRecord" />
           <ControlTable v-else-if="items.length" :columns="columns" :group-rows="groupRows" :items="items" :sort="sort" :loading="loading" :wide="wideColumns" :today="today"
             :closed="props.closed" :section-title="sectionTitle" :can-close-control="canCloseFromList"
-            @sort="changeSort" @open="openRecord" @close-control="closeControlFromList">
-            <template #after-title="row"><slot name="after-title" v-bind="row" /></template>
-          </ControlTable>
+            @sort="changeSort" @open="openRecord" @close-control="closeControlFromList" />
           <div v-else-if="loading" class="registry-empty registry-empty-results" role="status"><RefreshCw :size="28" class="registry-loading-icon" aria-hidden="true" /><h2>Загрузка…</h2></div>
           <div v-else class="registry-empty registry-empty-results">
             <span v-if="listError || hasAppliedFilters || props.closed" class="registry-empty-symbol"><component :is="listError ? RefreshCw : hasAppliedFilters ? SearchX : Archive" :size="26" :stroke-width="1.6" aria-hidden="true" /></span>
@@ -138,7 +136,7 @@ defineExpose({ requestClose });
       </template>
       <component :is="recordDialog" v-if="displayedRecord" :key="displayedKey" ref="editor" :record="displayedRecord" :selected-checkpoint="selectedCheckpoint"
         :saving="saving" :deleting="deleting" :closing-control="closingControl" :error="formError" :closing="!selected"
-        :can-edit="canEdit"
+        :can-edit="canEdit" :today="today"
         :save-record="saveRecord" :delete-record="removeRecord" :close-control="props.closed ? null : closeControlFromCard" @close="closeRecord" />
       <ConfirmDialog ref="confirmation" />
     </div>

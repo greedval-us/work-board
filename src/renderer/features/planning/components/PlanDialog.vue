@@ -67,7 +67,7 @@ defineExpose({
             <button type="button" class="registry-button registry-close-button" :aria-label="`Убрать строку ${index + 1}`"
               title="Убрать строку" :disabled="disabled" @click="removeRow(index)"><X :size="15" aria-hidden="true" /></button>
           </div>
-          <ControlRecordFields ref="fields" v-model="row.draft" :record="record" title-label="Название плана"
+          <ControlRecordFields ref="fields" v-model="row.draft" :record="record" :today="today" title-label="Название плана"
             :show-document-details="index === 0" :error-id="errorId" :disabled="disabled" :closed="Boolean(record.closedAt)" :selected-checkpoint="selectedCheckpoint">
             <template #before-execution-mark>
               <label class="registry-field registry-field-wide">

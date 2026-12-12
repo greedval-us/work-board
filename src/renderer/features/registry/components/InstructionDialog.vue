@@ -46,7 +46,7 @@ defineExpose({
     :delete-message="`Указание с подписным номером ${record.instructionNumber} будет удалено из реестра и календаря.`"
     :focus-checkpoint="() => fields?.focusSelectedDate()" @close="emit('close')">
     <template #default="{ disabled, errorId }">
-      <ControlRecordFields ref="fields" v-model="form" :record="record" title-label="Название указания"
+      <ControlRecordFields ref="fields" v-model="form" :record="record" :today="today" title-label="Название указания"
         :disabled="disabled" :error-id="errorId" :closed="Boolean(record.closedAt)" :selected-checkpoint="selectedCheckpoint" />
     </template>
     <template #actions="{ disabled }">

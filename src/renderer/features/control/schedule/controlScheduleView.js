@@ -45,24 +45,18 @@ function checkpointStatus(row, today, configured, closed) {
   return urgency.tone === 'info' ? { ...urgency, label: 'По графику' } : urgency;
 }
 
-// Include repairable dates and draft history alongside the current month's scheduled checkpoints.
-export function controlScheduleRows(schedule, { month, controlDate, deadline, editedHistoryDate = '', closed = false }, today = localDate()) {
-  const period = { controlDate, deadline };
-  const [year, monthNumber] = month.split('-').map(Number);
-  const from = `${month}-01`;
-  const to = `${month}-${daysInMonth(year, monthNumber)}`;
-  const moves = new Map((schedule.moves ?? []).map(move => [move.from, move.to]));
-  const configuredDates = new Set(effectiveCustomDates(schedule));
-  const marksByDate = new Map(schedule.marks.map(mark => [mark.date, mark]));
-  const validSchedule = {
+function scheduleInPeriod(schedule, period, moves) {
+  return {
     ...schedule,
     firstDate: inControlPeriod(schedule.firstDate, period) ? schedule.firstDate : '',
     customDates: schedule.customDates.filter(date => inControlPeriod(moves.get(date) ?? date, period)),
     ...(schedule.periodDates && { periodDates: Object.fromEntries(Object.entries(schedule.periodDates)
       .map(([start, date]) => [start, inControlPeriod(date, period) ? date : ''])) }),
   };
-  const checkpoints = listControlCheckpoints(validSchedule, { from, to, deadline });
-  const byDate = new Map(checkpoints.map(row => [row.date, row]));
+}
+
+function includeDraftDates(byDate, { schedule, moves, period, from, to, configuredDates, editedHistoryDate }) {
+  const marksByDate = new Map(schedule.marks.map(mark => [mark.date, mark]));
   // Keep invalid custom dates removable and keep an open history editor mounted while its text is being replaced.
   for (const date of [...configuredDates, editedHistoryDate]) {
     if (date >= from && date <= to && !byDate.has(date)) byDate.set(date, { date, mark: '', scheduled: false });
@@ -73,6 +67,20 @@ export function controlScheduleRows(schedule, { month, controlDate, deadline, ed
     const row = byDate.get(date) ?? { date, mark: marksByDate.get(date)?.text ?? '', scheduled: false };
     byDate.set(date, { ...row, originalDate, scheduled: row.scheduled && inControlPeriod(date, period) });
   }
+}
+
+// Include repairable dates and draft history alongside the current month's scheduled checkpoints.
+export function controlScheduleRows(schedule, { month, controlDate, deadline, editedHistoryDate = '', closed = false }, today = localDate()) {
+  const period = { controlDate, deadline };
+  const [year, monthNumber] = month.split('-').map(Number);
+  const from = `${month}-01`;
+  const to = `${month}-${daysInMonth(year, monthNumber)}`;
+  const moves = new Map((schedule.moves ?? []).map(move => [move.from, move.to]));
+  const configuredDates = new Set(effectiveCustomDates(schedule));
+  const validSchedule = scheduleInPeriod(schedule, period, moves);
+  const checkpoints = listControlCheckpoints(validSchedule, { from, to, deadline });
+  const byDate = new Map(checkpoints.map(row => [row.date, row]));
+  includeDraftDates(byDate, { schedule, moves, period, from, to, configuredDates, editedHistoryDate });
   return [...byDate.values()].sort((left, right) => left.date.localeCompare(right.date)).map(row => {
     const configured = configuredDates.has(row.date);
     return {

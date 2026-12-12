@@ -43,19 +43,23 @@ export function createAnalyticsStore({ getApp = useAppStore, planning = false,
       if (initialDate() !== day) return refresh();
     }
 
+    function prepareRefresh({ key, pending, force, keepData }) {
+      const cached = loadedKey === key && data.value !== null;
+      error.value = '';
+      loading.value = force || pending || !cached;
+      if (loading.value && !keepData && !(pending && cached)) data.value = null;
+      return loading.value;
+    }
+
     async function refresh({ force = false, keepData = false } = {}) {
       syncDay();
       if (!ready.value) { requests.invalidate(); data.value = null; loading.value = false; return Promise.resolve(false); }
       const key = keyFor();
       const pending = requests.hasPending(key);
-      const cached = loadedKey === key && data.value !== null;
       const ticket = requests.issue(key);
-      error.value = '';
-      if (!force && !pending && cached) { loading.value = false; return true; }
+      if (!prepareRefresh({ key, pending, force, keepData })) return true;
       const request = { filters: { ...appliedFilters.value }, generation: app.database.generation, page };
       const matchesSelection = () => ready.value && keyFor() === key;
-      loading.value = true;
-      if (!keepData && !(pending && cached)) data.value = null;
       try {
         const published = await requests.run(key, async accepts => {
           if (!accepts() || !matchesSelection()) return false;

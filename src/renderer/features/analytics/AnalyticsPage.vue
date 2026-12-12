@@ -58,6 +58,6 @@ const refresh = () => store.refresh({ force: true, keepData: Boolean(data.value)
         </div>
       </template>
     </template>
-    <div v-else class="analytics-empty"><span class="empty-icon"><BarChart3 :size="36" aria-hidden="true" /></span><h2>Подключите базу данных</h2><p>Для аналитики выберите или создайте базу в настройках.</p><RouterLink class="analytics-button analytics-button-primary" to="/settings">Открыть настройки</RouterLink></div>
+    <div v-else class="analytics-empty"><span class="empty-icon"><BarChart3 :size="36" aria-hidden="true" /></span><h2>Подключите базу данных</h2><p>Для аналитики выберите или создайте базу в настройках.</p><RouterLink class="analytics-button analytics-button-primary" :to="{ name: 'Settings' }">Открыть настройки</RouterLink></div>
   </section>
 </template>

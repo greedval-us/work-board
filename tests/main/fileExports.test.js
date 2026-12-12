@@ -143,9 +143,86 @@ test('locking while the workbook is written preserves the previous export', asyn
 test('the export builds the ExcelJS workbook outside the main process event loop', async t => {
   const { service, openedPaths } = await fixture(t);
   t.mock.method(ExcelJS.Workbook.prototype, 'addWorksheet', () => assert.fail('main thread built the workbook'));
+  t.mock.method(ExcelJS.stream.xlsx.WorkbookWriter.prototype, 'addWorksheet', () => assert.fail('main thread built the workbook'));
   const result = await service.export({ generation: 1 });
   assert.equal(result.opened, true);
   assert.deepEqual(openedPaths, [result.filePath]);
+});
+
+test('worker projection errors leave the previous workbook untouched', async t => {
+  const { directory, service, openedPaths } = await fixture(t);
+  const filePath = path.join(directory, 'export.xlsx');
+  await writeFile(filePath, 'previous export');
+  service.repository.overdueCandidates = () => [{ id: 1, controlSchedule: '{' }];
+  await assert.rejects(service.export({ generation: 1, reportType: 'overdue' }), SyntaxError);
+  assert.equal(await readFile(filePath, 'utf8'), 'previous export');
+  assert.deepEqual(openedPaths, []);
+  assert.deepEqual((await readdir(directory)).sort(), ['board.xlsx', 'export.xlsx']);
+});
+
+test('overdue projection runs outside main and uses the candidate snapshot even on cancellation', async t => {
+  const { directory, service, dialog } = await fixture(t);
+  const serialized = JSON.stringify({ frequency: 'daily', firstDate: '2020-01-01' });
+  const parse = JSON.parse;
+  t.mock.method(JSON, 'parse', (source, ...args) => {
+    assert.notEqual(source, serialized, 'main thread expanded a schedule');
+    return parse(source, ...args);
+  });
+  for (const cancelled of [true, false]) {
+    const candidate = { id: 1, title: 'Before dialog', controlSchedule: serialized, deadline: '2020-01-02' };
+    let snapshotTaken = false;
+    service.repository.overdueCandidates = function* () {
+      yield candidate;
+      snapshotTaken = true;
+    };
+    const filePath = path.join(directory, 'overdue.xlsx');
+    dialog.showSaveDialog = async () => {
+      assert.ok(snapshotTaken);
+      candidate.title = 'After dialog';
+      candidate.controlSchedule = '';
+      return { canceled: cancelled, filePath };
+    };
+    const result = await service.export({ generation: 1, reportType: 'overdue' });
+    assert.equal(result.cancelled, cancelled);
+    assert.equal(result.count, 3);
+    if (cancelled) {
+      assert.deepEqual(await readdir(directory), ['board.xlsx']);
+      continue;
+    }
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(filePath);
+    const sheet = workbook.getWorksheet('Указания');
+    assert.equal(sheet.getCell('B2').value, 'Before dialog');
+    assert.deepEqual([2, 3, 4].map(index => [sheet.getCell(`D${index}`).value, sheet.getCell(`E${index}`).value]), [
+      ['Промежуточная проверка', '01.01.2020'], ['Итоговый срок', '02.01.2020'], ['Промежуточная проверка', '02.01.2020'],
+    ]);
+    assert.equal(workbook.getWorksheet('Параметры').getCell('B3').value, 3);
+  }
+});
+
+test('streamed reports preserve column sizing, frozen headers, styles and literal values across row batches', async t => {
+  const { rows, service } = await fixture(t);
+  const first = { id: 1, title: '=1+1', nextCheckpoint: '2020-01-01', incomingNumber: '0007', summary: 'OK' };
+  rows.splice(0, rows.length, ...Array.from({ length: 1200 }, () => first),
+    { id: 1201, title: 'Последняя', summary: 'Подготовить данные по запросу. '.repeat(8) });
+  const { filePath, count } = await service.export({ generation: 1 });
+  assert.equal(count, rows.length);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(filePath);
+  const sheet = workbook.getWorksheet('Указания');
+  assert.equal(sheet.rowCount, rows.length + 1);
+  assert.equal(sheet.getCell('C2').value, '0007');
+  assert.equal(sheet.getCell('F2').value, '=1+1');
+  assert.equal(sheet.getCell('F2').type, ExcelJS.ValueType.String);
+  assert.equal(sheet.getCell('J2').font.color.argb, 'FFB32630');
+  assert.equal(sheet.getColumn('G').width, 64);
+  assert.equal(sheet.getCell('G1202').value, rows.at(-1).summary);
+  assert.ok(sheet.getRow(1202).height > sheet.getRow(2).height);
+  assert.equal(sheet.getCell('M1202').border.bottom.style, 'thin');
+  assert.equal(sheet.getCell('A1').font.bold, true);
+  assert.equal(sheet.views[0].state, 'frozen');
+  assert.equal(sheet.views[0].ySplit, 1);
+  assert.equal(sheet.autoFilter, 'A1:M1');
 });
 
 test('Excel opens each report type only once its final workbook can be read', async t => {

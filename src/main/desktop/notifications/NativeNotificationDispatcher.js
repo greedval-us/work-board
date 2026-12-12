@@ -6,19 +6,17 @@ import { NotificationDeliveryAttempts } from './NotificationDeliveryAttempts.js'
 export class NativeNotificationDispatcher {
   #attempts = new NotificationDeliveryAttempts();
   #deliveries = new NativeNotificationDeliveries(this.#attempts);
-  #errorKind = null;
 
   constructor({ database, notifications, onOpen, logger, now, createToast, invalidate }) {
     Object.assign(this, { database, notifications, onOpen, logger, now, createToast, invalidate });
   }
 
-  get errorKind() { return this.#errorKind; }
+  get errorKind() { return this.#attempts.errorKind; }
 
   hidePreviews() { this.#deliveries.hidePreviews(this.now()); }
 
   clear() {
     this.#deliveries.clear();
-    this.#errorKind = null;
   }
 
   dispatch({ items, today }, generation, redacted) {
@@ -56,15 +54,15 @@ export class NativeNotificationDispatcher {
   }
 
   #onShow(delivery) {
+    this.#attempts.setError(delivery.items, null);
     this.#attempts.shown(delivery.items);
     try {
       if (!this.#isCurrentDelivery(delivery) || !this.notifications.recordShown(delivery.items)) {
         this.#deliveries.dispose(delivery);
         return;
       }
-      this.#errorKind = null;
     } catch (error) {
-      this.#report('Cannot save native notification delivery.', error, 'receipt');
+      this.#report(delivery.items, 'Cannot save native notification delivery.', error, 'receipt');
     }
   }
 
@@ -74,8 +72,8 @@ export class NativeNotificationDispatcher {
     try {
       this.database.assertGeneration(generation);
       this.notifications.recordShown(pending);
-      if (this.#errorKind === 'receipt') this.#errorKind = null;
-    } catch (error) { this.#report('Cannot save native notification delivery.', error, 'receipt'); }
+      this.#attempts.setError(pending, null);
+    } catch (error) { this.#report(pending, 'Cannot save native notification delivery.', error, 'receipt'); }
   }
 
   #onClick(delivery) {
@@ -93,13 +91,13 @@ export class NativeNotificationDispatcher {
   #fail(delivery, error) {
     if (!this.#deliveries.has(delivery)) return;
     this.#attempts.failed(delivery.items);
-    this.#report('Cannot show native deadline notification.', error);
+    this.#report(delivery.items, 'Cannot show native deadline notification.', error);
     this.#deliveries.dispose(delivery);
   }
 
-  #report(message, error, kind = 'delivery') {
+  #report(items, message, error, kind = 'delivery') {
     this.invalidate();
-    this.#errorKind = kind;
+    this.#attempts.setError(items, kind);
     this.logger.error(message, error);
   }
 }

@@ -7,6 +7,7 @@ export const recordDialogProps = {
   closing: Boolean,
   closingControl: Boolean,
   selectedCheckpoint: { type: String, default: '' },
+  today: String,
   saveRecord: { type: Function, required: true },
   deleteRecord: { type: Function, required: true },
   closeControl: { type: Function, default: null },

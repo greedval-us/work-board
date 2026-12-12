@@ -1,10 +1,10 @@
-import { computed, reactive, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { emptyFilters, localDate, REGISTRY_DEFAULT_SORT, REGISTRY_PAGINATION } from '../../../../shared/registry.js';
 import { errorMessage } from '../../../infrastructure/errorMessage.js';
+import { createControlFilters } from './filters.js';
 import { createControlRead } from './read.js';
 
 export function createControlList({ app, service, now, closed, ready, columns, messages }) {
-  const draftFilters = reactive(emptyFilters());
   // Keep the requested criteria for retries. Only publish criteria together with their rows.
   let requested = {
     filters: emptyFilters(), sort: { ...REGISTRY_DEFAULT_SORT },
@@ -12,6 +12,10 @@ export function createControlList({ app, service, now, closed, ready, columns, m
   };
   const displayed = shallowRef({ criteria: requested, items: [], documentTypes: [], total: 0 });
   const appliedFilters = computed(() => displayed.value.criteria.filters);
+  const { clearDraft, ...filterState } = createControlFilters(appliedFilters, filters => {
+    requested = { ...currentCriteria(), filters, page: REGISTRY_PAGINATION.DEFAULT_PAGE };
+    return refresh();
+  });
   const sort = computed(() => displayed.value.criteria.sort);
   const page = computed(() => displayed.value.criteria.page);
   const pageSize = computed(() => displayed.value.criteria.pageSize);
@@ -21,11 +25,8 @@ export function createControlList({ app, service, now, closed, ready, columns, m
   const today = shallowRef(localDate(now()));
   const loading = shallowRef(false);
   const listError = shallowRef('');
-  const filterError = shallowRef('');
   const pages = (count, size) => Math.max(REGISTRY_PAGINATION.DEFAULT_PAGE, Math.ceil(count / size));
   const pageCount = computed(() => pages(total.value, pageSize.value));
-  const hasAppliedFilters = computed(() => Object.values(appliedFilters.value).some(Boolean));
-  const filtersChanged = computed(() => Object.keys(draftFilters).some(key => draftFilters[key] !== appliedFilters.value[key]));
   const requests = createControlRead(false);
   let loadedKey = null;
 
@@ -56,11 +57,7 @@ export function createControlList({ app, service, now, closed, ready, columns, m
 
   function resetList({ databaseChanged = false } = {}) {
     requested = { ...displayed.value.criteria, page: REGISTRY_PAGINATION.DEFAULT_PAGE };
-    if (databaseChanged) {
-      requested.filters = emptyFilters();
-      Object.assign(draftFilters, requested.filters);
-      filterError.value = '';
-    }
+    if (databaseChanged) requested.filters = clearDraft();
     displayed.value = { criteria: requested, items: [], documentTypes: [], total: 0 };
     listError.value = '';
   }
@@ -130,23 +127,6 @@ export function createControlList({ app, service, now, closed, ready, columns, m
     return listError.value ? displayed.value.criteria : requested;
   }
 
-  function applyFilters() {
-    if (draftFilters.deadlineFrom && draftFilters.deadlineTo && draftFilters.deadlineFrom > draftFilters.deadlineTo) {
-      filterError.value = 'Дата «с» не может быть позже даты «по».';
-      return false;
-    }
-    filterError.value = '';
-    const filters = Object.fromEntries(Object.entries(draftFilters).map(([key, value]) => [key, value.trim()]));
-    Object.assign(draftFilters, filters);
-    requested = { ...currentCriteria(), filters, page: REGISTRY_PAGINATION.DEFAULT_PAGE };
-    return refresh();
-  }
-
-  function resetFilters() {
-    Object.assign(draftFilters, emptyFilters());
-    return applyFilters();
-  }
-
   function changeSort(field) {
     if (!columns.some(column => column.key === field)) return false;
     const criteria = currentCriteria();
@@ -171,8 +151,8 @@ export function createControlList({ app, service, now, closed, ready, columns, m
 
   return {
     currentQuery, invalidateList, resetList,
-    draftFilters, appliedFilters, today, sort, page, pageSize, pageCount, items, documentTypes, total, loading,
-    listError, filterError, hasAppliedFilters, filtersChanged, refresh, ensureLoaded, updateToday, applyFilters, resetFilters,
+    ...filterState, appliedFilters, today, sort, page, pageSize, pageCount, items, documentTypes, total, loading,
+    listError, refresh, ensureLoaded, updateToday,
     changeSort, setPage, setPageSize,
   };
 }

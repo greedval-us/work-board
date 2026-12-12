@@ -31,11 +31,13 @@ function mountDialog(t) {
     saveTask: (id, data) => calls.push(['save', id, data.title]),
     onClose: date => calls.push(['close', date]),
   });
-  app.mount(root);
+  const dialog = app.mount(root);
   t.after(() => app.unmount());
   const field = name => findNode(root, node => node.props?.name === name);
   const form = findNode(root, node => node.type === 'form');
-  return { calls, field, form };
+  const confirmation = findNode(root, node => node.props?.class === 'calendar-confirm-dialog');
+  const button = text => findNode(confirmation, node => node.type === 'button' && node.text === text);
+  return { calls, field, form, dialog, button };
 }
 
 for (const ctrlKey of [false, true]) {
@@ -60,4 +62,37 @@ test('a dirty task disables the move field and submits the regular edit', async 
   assert.equal(field('task-move-date').props.disabled, true);
   await form.props.onSubmit({ preventDefault() {} });
   assert.deepEqual(calls, [['save', 3, 'Сверить документы'], ['close', undefined]]);
+});
+
+test('navigation shares a single confirmation and a cancelled close leaves the draft editable', async t => {
+  const { calls, field, dialog, button } = mountDialog(t);
+  field('task-title').input('Оставить черновик');
+  const first = dialog.requestClose();
+  assert.equal(dialog.requestClose(), first);
+  await flush();
+  button('Продолжить редактирование').props.onClick();
+  assert.equal(await first, false);
+  assert.deepEqual(calls, []);
+  const second = dialog.requestClose();
+  await flush();
+  button('Не сохранять').props.onClick();
+  assert.equal(await second, true);
+  assert.deepEqual(calls, [['close', undefined]]);
+});
+
+test('saving from confirmation keeps the draft open when validation fails, then closes once', async t => {
+  const { calls, field, dialog, button, form } = mountDialog(t);
+  field('task-title').input('Исправленное название');
+  form.reportValidity = () => false;
+  const first = dialog.requestClose();
+  await flush();
+  button('Сохранить').props.onClick();
+  assert.equal(await first, false);
+  assert.deepEqual(calls, []);
+  form.reportValidity = () => true;
+  const second = dialog.requestClose();
+  await flush();
+  button('Сохранить').props.onClick();
+  assert.equal(await second, true);
+  assert.deepEqual(calls, [['save', 3, 'Исправленное название'], ['close', undefined]]);
 });
