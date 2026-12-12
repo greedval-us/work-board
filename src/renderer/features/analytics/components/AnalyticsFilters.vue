@@ -3,11 +3,11 @@ import { computed, shallowRef, useId, watch } from 'vue';
 import { ChevronDown, RotateCcw } from 'lucide-vue-next';
 import ActionIcon from '../../../ui/ActionIcon.vue';
 import { DATE_LIMITS } from '../../../../shared/constants/dates.js';
-import { ANALYTICS_PERIODS, applyAnalyticsPeriod } from '../analyticsFilters.js';
+import { ANALYTICS_PERIODS } from '../analyticsFilters.js';
 
 const props = defineProps({ filters: { type: Object, required: true }, applied: { type: Object, required: true },
-  executors: { type: Array, required: true }, error: String, changed: Boolean, disabled: Boolean });
-const emit = defineEmits(['change', 'apply', 'reset', 'select-executor']);
+  activePeriod: String, executors: { type: Array, required: true }, error: String, changed: Boolean, disabled: Boolean });
+const emit = defineEmits(['change', 'apply', 'reset', 'select-executor', 'period']);
 const expanded = shallowRef(false);
 const fieldsId = useId();
 const activeCount = computed(() => [props.applied.from, props.applied.to].filter(Boolean).length);
@@ -18,22 +18,8 @@ const periods = [
   { value: ANALYTICS_PERIODS.YEAR, label: 'Этот год' },
   { value: ANALYTICS_PERIODS.ALL, label: 'Всё время' },
 ];
-const preferredPeriod = shallowRef(null);
-function matchesPeriod(value) {
-  const range = applyAnalyticsPeriod(props.applied, value);
-  return range.from === props.applied.from && range.to === props.applied.to;
-}
-const activePeriod = computed(() => {
-  if (preferredPeriod.value && matchesPeriod(preferredPeriod.value)) return preferredPeriod.value;
-  return periods.find(({ value }) => matchesPeriod(value))?.value;
-});
 function change(key, value) {
   emit('change', { [key]: value });
-}
-function preset(value) {
-  preferredPeriod.value = value;
-  emit('change', applyAnalyticsPeriod(props.filters, value));
-  emit('apply');
 }
 </script>
 
@@ -49,7 +35,7 @@ function preset(value) {
       </label>
       <div class="analytics-filter-tools">
         <button type="button" class="analytics-filter-toggle" :aria-expanded="expanded" :aria-controls="fieldsId" @click="expanded = !expanded"><ActionIcon name="filter" :size="15" />Фильтры <span v-if="activeCount" class="analytics-filter-badge">{{ activeCount }}</span><span v-if="changed" class="analytics-filter-dirty" title="Есть неприменённые изменения" /><ChevronDown :size="14" class="analytics-filter-chevron" :class="{ 'analytics-filter-chevron-open': expanded }" aria-hidden="true" /></button>
-        <div class="analytics-presets" role="group" aria-label="Период"><button v-for="period in periods" :key="period.value" type="button" :aria-pressed="activePeriod === period.value" :disabled="disabled" @click="preset(period.value)">{{ period.label }}</button></div>
+        <div class="analytics-presets" role="group" aria-label="Период"><button v-for="period in periods" :key="period.value" type="button" :aria-pressed="activePeriod === period.value" :disabled="disabled" @click="emit('period', period.value)">{{ period.label }}</button></div>
       </div>
     </div>
     <div :id="fieldsId" class="analytics-filter-disclosure" :class="{ 'is-expanded': expanded }" :inert="!expanded" :aria-hidden="!expanded">

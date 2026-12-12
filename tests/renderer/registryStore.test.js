@@ -237,6 +237,23 @@ test('returning to the registry refreshes a cached checkpoint list for the new l
   assert.equal(store.today, '2026-10-27');
 });
 
+test('midnight invalidates hidden checkpoint filters without loading a table in the annual view', async t => {
+  let day = 26;
+  const dates = [];
+  const { store } = setup(t, { list: async ({ today }) => {
+    dates.push(today);
+    return { items: [], total: 0 };
+  } }, () => new Date(2026, 9, day));
+  store.draftFilters.checkpoint = 'today';
+  await store.applyFilters();
+  day++;
+  await store.updateToday({ refreshList: false });
+  assert.equal(store.today, '2026-10-27');
+  assert.deepEqual(dates, ['2026-10-26']);
+  await store.ensureLoaded();
+  assert.deepEqual(dates, ['2026-10-26', '2026-10-27']);
+});
+
 test('export captures the current date for an active checkpoint filter', async (t) => {
   const exports = [];
   let day = 26;
@@ -337,6 +354,25 @@ test('a failed registry refresh retains its displayed rows and ensureLoaded retr
   assert.equal(calls, 3);
   assert.equal(store.items[0].id, 3);
   assert.equal(store.error, '');
+});
+
+test('a failed list read during export shows one retryable error even in the year calendar', async t => {
+  let reads = 0;
+  const { store } = setup(t, {
+    list: () => {
+      if (++reads === 1) throw new Error('private');
+      return { items: [record(1)], total: 1 };
+    },
+    export: () => ({ cancelled: false, count: 1 }),
+  });
+  assert.equal(await store.exportRecords(), false);
+  assert.equal(store.exportBlockedByList, true);
+  assert.match(store.listError, /реестр/);
+  assert.equal(store.exportError, '');
+  assert.equal(await store.refresh(), true);
+  assert.equal(store.error, '');
+  assert.equal(store.exportBlockedByList, false);
+  assert.equal(await store.exportRecords(), true);
 });
 
 test('failed filters leave the displayed snapshot intact and block filtered exports until a successful retry', async t => {

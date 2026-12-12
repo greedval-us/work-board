@@ -1,25 +1,30 @@
-import { isPlanNotification, parseNotificationOccurrence } from '../../shared/notificationReference.js';
+import { isPlanNotification, notificationKey, parseNotificationOccurrence } from '../../shared/notificationReference.js';
 
 export function mergeNotificationReceipts({ today, planningEnabled, items: candidates }, previous, { items, read, popup }) {
-  const requested = new Map(items.map(item => [item.id, item.occurrence]));
+  const requested = new Set(items.map(notificationKey));
   // A hidden plan can reappear on the same day with its existing receipts.
-  const receipts = planningEnabled ? new Map() : new Map([...previous].filter(([id, receipt]) =>
-    isPlanNotification(id.split(':', 1)[0]) && parseNotificationOccurrence(receipt.occurrence)?.today === today));
+  const receipts = new Map();
+  if (!planningEnabled) {
+    for (const [key, receipt] of previous) {
+      if (isPlanNotification(receipt.id.split(':', 1)[0]) && parseNotificationOccurrence(receipt.occurrence)?.today === today) {
+        receipts.set(key, receipt);
+      }
+    }
+  }
   let matched = false;
   let newlyShown = false;
   for (const item of candidates) {
-    const saved = previous.get(item.id);
-    const receipt = saved?.occurrence === item.occurrence
-      ? { ...saved } : { id: item.id, occurrence: item.occurrence, read: false, popup: false };
-    if (requested.get(item.id) === item.occurrence) {
-      matched = true;
-      if (read) receipt.read = true;
-      if (popup && !receipt.popup) {
-        receipt.popup = true;
-        newlyShown = true;
-      }
+    const key = notificationKey(item);
+    const saved = previous.get(key);
+    if (!requested.has(key)) {
+      if (saved) receipts.set(key, saved);
+      continue;
     }
-    if (receipt.read || receipt.popup) receipts.set(item.id, receipt);
+    matched = true;
+    if (popup && !saved?.popup) newlyShown = true;
+    const isRead = Boolean(saved?.read || read);
+    const isShown = Boolean(saved?.popup || popup);
+    if (isRead || isShown) receipts.set(key, { id: item.id, occurrence: item.occurrence, read: isRead, popup: isShown });
   }
   return { receipts, matched, newlyShown };
 }

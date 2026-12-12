@@ -55,8 +55,9 @@ async function mountCalendar(t) {
     }),
   });
   const dates = ['2026-11-29', '2026-11-30'];
+  const year = shallowRef(2026);
   const app = renderer.createApp({ render: () => h(Calendar, {
-    year: 2026, today: '2026-11-30',
+    year: year.value, today: '2026-11-30', onChangeYear: value => { year.value = value; },
     events: dates.map((date, index) => ({ id: index + 1, date, kind: 'deadline', title: 'Record', completed: false })),
   }) });
   app.mount(root);
@@ -82,8 +83,26 @@ async function mountCalendar(t) {
     await nextTick();
     assert.ok(!tooltip(), 'dismissal removes the tooltip');
   };
-  return { first: day(dates[0]), second: day(dates[1]), ownerDocument, tooltip, pointer, delayedPointerEntry, movePointer, focus, dismiss };
+  return { root, year, first: day(dates[0]), second: day(dates[1]), ownerDocument, tooltip, pointer, delayedPointerEntry, movePointer, focus, dismiss };
 }
+
+test('changing the calendar year dismisses the tooltip and supports returning to the current year', async t => {
+  const { root, year, first, tooltip, pointer } = await mountCalendar(t);
+  const next = () => find(root, node => node.props?.['aria-label'] === 'Следующий год');
+  const previous = () => find(root, node => node.props?.['aria-label'] === 'Предыдущий год');
+  await pointer(first, 'pointerenter');
+  assert.ok(tooltip());
+  next().props.onClick();
+  await nextTick();
+  assert.equal(year.value, 2027);
+  assert.ok(!tooltip());
+  find(root, node => node.text === 'Текущий год').props.onClick();
+  await nextTick();
+  assert.equal(year.value, 2026);
+  previous().props.onClick();
+  await nextTick();
+  assert.equal(year.value, 2025);
+});
 
 test('a delayed pointer entry after dialog focus restoration cannot reopen a dismissed year tooltip', async t => {
   const { first, tooltip, delayedPointerEntry, movePointer, focus, dismiss, ownerDocument } = await mountCalendar(t);

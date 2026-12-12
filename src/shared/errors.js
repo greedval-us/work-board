@@ -40,6 +40,7 @@ const messages = Object.freeze({
   IPC_PROTOCOL: 'Не удалось получить ответ приложения. Повторите действие.',
 });
 
+/** @param {unknown} code @returns {code is keyof typeof ERROR_CODES} */
 export function isErrorCode(code) {
   return typeof code === 'string' && Object.hasOwn(ERROR_CODES, code);
 }

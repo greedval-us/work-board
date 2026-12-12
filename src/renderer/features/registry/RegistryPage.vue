@@ -21,7 +21,7 @@ const workspace = useTemplateRef('workspace');
 
 function useWorkspace() {
   const scope = { closed: closed.value };
-  const state = useRegistry(undefined, undefined, scope);
+  const state = useRegistry(undefined, undefined, { ...scope, yearCalendar });
   const navigation = useRegistryRoute({ app, route, ...scope, selected: state.selected,
     selectedCheckpoint: state.selectedCheckpoint, openRecord: state.openRecord,
     requestClose: () => workspace.value?.requestClose() ?? true });
@@ -38,7 +38,6 @@ const labels = {
   unavailable: 'Реестр недоступен', noResults: 'Указания не найдены',
   empty: 'В реестре пока нет указаний', emptyHelp: 'Добавьте первое указание — его срок появится в календаре.',
   emptyClosed: 'Закрытых указаний пока нет', closedHelp: 'Здесь появятся указания после закрытия контроля.',
-  exportHelp: 'Полный и краткий отчёты учитывают применённые фильтры. В кратком отчёте восемь столбцов.',
   confirmClose: record => `Указание с подписным номером ${record.instructionNumber} будет перенесено в раздел «Закрытый контроль».`,
 };
 </script>

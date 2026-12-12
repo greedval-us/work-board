@@ -111,11 +111,7 @@ function validateMoves(values, schedule) {
     .sort(([left], [right]) => left.localeCompare(right)).map(([from, to]) => ({ from, to }));
 }
 
-export function validateControlSchedule(value = {}, { controlDate, deadline } = {}) {
-  const {
-    frequency = '', firstDate = '', customDates = [], marks = [], moves = [], dayOfMonth, dayOfWeek, monthOfYear, periodDates,
-  } = validateRecord(value, 'График промежуточного контроля');
-  validateEnum(frequency, CONTROL_FREQUENCIES, 'Периодичность промежуточного контроля');
+function validateSelectors({ frequency, dayOfMonth, dayOfWeek, monthOfYear }) {
   if (dayOfMonth !== undefined) {
     if (!supportsControlDayOfMonth(frequency)) {
       throw new ValidationError('Число месяца нельзя указать для выбранной периодичности.');
@@ -132,6 +128,9 @@ export function validateControlSchedule(value = {}, { controlDate, deadline } = 
     if (frequency !== 'yearly') throw new ValidationError('Месяц можно указать только для ежегодного контроля.');
     if (!isValidControlMonthOfYear(monthOfYear)) throw new ValidationError('Месяц: выберите месяц от января до декабря.');
   }
+}
+
+function validateDates({ frequency, firstDate, customDates, periodDates }, controlDate, deadline) {
   const recurring = frequency && frequency !== 'custom';
   if (periodDates !== undefined && !recurring) throw new ValidationError('Выберите периодичность для дат контроля по периодам.');
   if (firstDate !== '' || (recurring && periodDates === undefined)) validateDate(firstDate, 'Первая дата промежуточного контроля');
@@ -143,10 +142,22 @@ export function validateControlSchedule(value = {}, { controlDate, deadline } = 
   if (frequency === 'custom' && !customDates.length) {
     throw new ValidationError('Укажите хотя бы одну дату промежуточного контроля.');
   }
-  const schedule = {
-    frequency,
+  return {
     firstDate: recurring ? firstDate : '',
     customDates: frequency ? [...new Set(customDates)].sort() : [],
+  };
+}
+
+export function validateControlSchedule(value = {}, { controlDate, deadline } = {}) {
+  const {
+    frequency = '', firstDate = '', customDates = [], marks = [], moves = [], dayOfMonth, dayOfWeek, monthOfYear, periodDates,
+  } = validateRecord(value, 'График промежуточного контроля');
+  validateEnum(frequency, CONTROL_FREQUENCIES, 'Периодичность промежуточного контроля');
+  validateSelectors({ frequency, dayOfMonth, dayOfWeek, monthOfYear });
+  const dates = validateDates({ frequency, firstDate, customDates, periodDates }, controlDate, deadline);
+  const schedule = {
+    frequency,
+    ...dates,
     marks: validateMarks(marks),
     ...(dayOfMonth === undefined ? {} : { dayOfMonth }),
     ...(dayOfWeek === undefined ? {} : { dayOfWeek }),

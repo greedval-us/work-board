@@ -1,8 +1,9 @@
 const { APP_USER_MODEL_ID } = require('./src/main/desktop/windowsIdentity.js');
+const { APP_NAME } = require('./src/shared/constants/runtime.js');
 
 module.exports = {
   appId: APP_USER_MODEL_ID,
-  productName: 'Work Board',
+  productName: APP_NAME,
   asar: true,
   directories: { output: 'release', buildResources: 'src/public' },
   files: ['build/preload/**', 'build/renderer/**', 'src/main/**', 'src/shared/**', 'package.json'],

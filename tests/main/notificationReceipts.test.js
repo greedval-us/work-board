@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mergeNotificationReceipts } from '../../src/main/domain/notificationReceipts.js';
-import { notificationOccurrence, parseNotificationOccurrence } from '../../src/shared/notificationReference.js';
+import { notificationKey, notificationOccurrence, parseNotificationOccurrence } from '../../src/shared/notificationReference.js';
+
+const receiptMap = (...items) => new Map(items.map(item => [notificationKey(item), item]));
+
+test('notification keys preserve both tuple boundaries and distinct occurrences of the same ID', () => {
+  const key = notificationKey({ id: 'a:b', occurrence: 'c:d' });
+  assert.notEqual(key, notificationKey({ id: 'a', occurrence: ':bc:d' }));
+  assert.notEqual(key, notificationKey({ id: 'a:b', occurrence: 'c:e' }));
+});
 
 test('receipt occurrences keep their persisted format and require exactly two calendar dates', () => {
   const date = '2024-02-29';
@@ -17,15 +25,15 @@ test('receipt occurrences keep their persisted format and require exactly two ca
 test('acknowledging a current popup preserves its read receipt and reports the first showing', () => {
   const item = { id: 'task:1:2026-11-01T00:00:00.000Z', occurrence: '2026-11-12:2026-11-12' };
   const saved = Object.freeze({ ...item, read: true, popup: false });
-  const previous = new Map([[item.id, saved]]);
+  const previous = receiptMap(saved);
   const candidates = { today: '2026-11-12', planningEnabled: true, items: [item] };
   const request = { items: [item], popup: true };
 
   const result = mergeNotificationReceipts(candidates, previous, request);
   assert.deepEqual(result, {
-    receipts: new Map([[item.id, { ...item, read: true, popup: true }]]), matched: true, newlyShown: true,
+    receipts: receiptMap({ ...item, read: true, popup: true }), matched: true, newlyShown: true,
   });
-  assert.deepEqual(previous, new Map([[item.id, saved]]));
+  assert.deepEqual(previous, receiptMap(saved));
 
   const repeated = mergeNotificationReceipts(candidates, result.receipts, request);
   assert.deepEqual(repeated, { receipts: result.receipts, matched: true, newlyShown: false });
@@ -34,7 +42,7 @@ test('acknowledging a current popup preserves its read receipt and reports the f
 test('acknowledging a stale occurrence neither keeps its receipt nor acknowledges a moved due date', () => {
   const stale = { id: 'task:1:2026-11-01T00:00:00.000Z', occurrence: '2026-11-12:2026-11-12' };
   const current = { ...stale, occurrence: '2026-11-13:2026-11-12' };
-  const previous = new Map([[stale.id, { ...stale, read: true, popup: true }]]);
+  const previous = receiptMap({ ...stale, read: true, popup: true });
   const candidates = { today: '2026-11-12', planningEnabled: true, items: [current] };
 
   assert.deepEqual(mergeNotificationReceipts(candidates, previous, { items: [stale], read: true, popup: true }), {
@@ -48,11 +56,11 @@ test('disabling planning preserves hidden plan receipts only for the current day
   const expiredPlan = { ...plan, id: 'plan:2:2026-11-01T00:00:00.000Z', occurrence: '2026-11-13:2026-11-11' };
   const invalidPlan = { ...plan, id: 'plan:3:2026-11-01T00:00:00.000Z', occurrence: 'bad:2026-11-12' };
   const removedTask = { ...plan, id: 'task:1:2026-11-01T00:00:00.000Z' };
-  const previous = new Map([plan, checkpoint, expiredPlan, invalidPlan, removedTask].map(receipt => [receipt.id, receipt]));
+  const previous = receiptMap(plan, checkpoint, expiredPlan, invalidPlan, removedTask);
   const candidates = { today: '2026-11-12', planningEnabled: false, items: [] };
 
   assert.deepEqual(mergeNotificationReceipts(candidates, previous, { items: [plan], popup: true }), {
-    receipts: new Map([[plan.id, plan], [checkpoint.id, checkpoint]]), matched: false, newlyShown: false,
+    receipts: receiptMap(plan, checkpoint), matched: false, newlyShown: false,
   });
   assert.deepEqual(mergeNotificationReceipts({ ...candidates, planningEnabled: true }, previous, { items: [] }), {
     receipts: new Map(), matched: false, newlyShown: false,

@@ -14,6 +14,8 @@ export const DATABASE_CONFIG = Object.freeze({
   TASK_OCCURRENCE_MOVES_SCHEMA_VERSION: 10,
   PLANNING_SCHEMA_VERSION: 11,
   PLAN_ACTIVITY_SCHEMA_VERSION: 12,
+  NOTIFICATION_RECEIPTS_SCHEMA_VERSION: 13,
+  TASK_COMPLETION_ARCHIVE_SCHEMA_VERSION: 14,
   LOCATION_FILE: 'database-location.json',
   LEGACY_DIRECTORY: 'data',
   LEGACY_FILENAME: 'work-board.sqlite',
@@ -22,6 +24,9 @@ export const DATABASE_CONFIG = Object.freeze({
 
 // Versioned identity checks are independent of the active database lifecycle.
 export const REQUIRED_DATABASE_COLUMNS = Object.freeze({
+  notification_receipts: Object.freeze({
+    [DATABASE_CONFIG.NOTIFICATION_RECEIPTS_SCHEMA_VERSION]: Object.freeze(['id', 'occurrence', 'read', 'popup']),
+  }),
   plans: Object.freeze({
     [DATABASE_CONFIG.PLANNING_SCHEMA_VERSION]: Object.freeze([
       'id', 'control_date', 'incoming_number', 'instruction_number', 'document_type', 'source', 'title',
@@ -49,6 +54,7 @@ export const REQUIRED_DATABASE_COLUMNS = Object.freeze({
   }),
   calendar_task_completions: Object.freeze({
     [DATABASE_CONFIG.TASK_RECURRENCE_SCHEMA_VERSION]: Object.freeze(['task_id', 'date']),
+    [DATABASE_CONFIG.TASK_COMPLETION_ARCHIVE_SCHEMA_VERSION]: Object.freeze(['archived']),
   }),
   calendar_task_moves: Object.freeze({
     [DATABASE_CONFIG.TASK_OCCURRENCE_MOVES_SCHEMA_VERSION]: Object.freeze(['task_id', 'original_date', 'target_date']),

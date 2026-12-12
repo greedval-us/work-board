@@ -1,13 +1,13 @@
 import { daysInMonth, isDate } from '../dates.js';
+import { MONTHS_PER_PERIOD } from '../constants/recurrence.js';
 
 const DAYS_IN_WEEK = 7;
-const MONTHS_IN_YEAR = 12;
+const MONTHS_IN_YEAR = MONTHS_PER_PERIOD.yearly;
 const DAY_STEPS = Object.freeze({ daily: 1, weekly: DAYS_IN_WEEK });
-const MONTH_STEPS = Object.freeze({ monthly: 1, quarterly: 3, semiannual: 6, yearly: MONTHS_IN_YEAR });
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function supportsControlDayOfMonth(frequency) {
-  return typeof frequency === 'string' && Object.hasOwn(MONTH_STEPS, frequency);
+  return typeof frequency === 'string' && Object.hasOwn(MONTHS_PER_PERIOD, frequency);
 }
 
 export function isValidControlDayOfMonth(value) {
@@ -69,7 +69,7 @@ function* recurringDates({ frequency, firstDate, dayOfMonth, dayOfWeek, monthOfY
     yield* dayOccurrences(firstDate, from, to, DAY_STEPS[frequency], frequency === 'weekly' ? dayOfWeek : undefined);
   } else if (supportsControlDayOfMonth(frequency)) {
     const month = frequency === 'yearly' && isValidControlMonthOfYear(monthOfYear) ? monthOfYear : undefined;
-    yield* monthOccurrences(firstDate, from, to, MONTH_STEPS[frequency], dayOfMonth, month);
+    yield* monthOccurrences(firstDate, from, to, MONTHS_PER_PERIOD[frequency], dayOfMonth, month);
   }
 }
 

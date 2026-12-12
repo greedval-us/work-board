@@ -7,6 +7,35 @@ import { PlanRepository } from '../../src/main/repositories/PlanRepository.js';
 import { TaskRepository } from '../../src/main/repositories/TaskRepository.js';
 import { CalendarService } from '../../src/main/services/CalendarService.js';
 
+test('month counts effective deadlines by status without loading registry or plan cards', t => {
+  const connection = new DatabaseSync(':memory:');
+  t.after(() => connection.close());
+  migrate(connection);
+  const database = { connection };
+  const instructions = new InstructionRepository(database);
+  const plans = new PlanRepository(database);
+  const calendar = new CalendarService(instructions, new TaskRepository(database), { plans, isPlanningEnabled: () => true });
+  const date = '2026-12-01';
+  const row = { title: 'Работы', instructionNumber: '7', executor: 'Отдел', planItem: '01',
+    controlDate: '2026-11-01', deadline: '2026-11-30', extendedUntil: date };
+  for (const repository of [instructions, plans]) {
+    repository.create(row);
+    repository.create(row);
+    repository.create({ ...row, status: 'in_progress' });
+    repository.create({ ...row, status: 'completed', controlSchedule: { frequency: 'custom', customDates: [date] } });
+    repository.closeControl(repository.create(row).id);
+    repository.create({ ...row, extendedUntil: '2027-01-01' });
+    const counts = [...repository.deadlineCounts({ from: date, to: date })];
+    assert.deepEqual(Object.fromEntries(counts.map(c => [c.status, c.total])), { pending: 2, in_progress: 1, completed: 1 });
+    t.mock.method(repository, 'all', () => assert.fail('The month does not need complete records'));
+    t.mock.method(repository, 'scheduledForCalendar', () => assert.fail('Only the day view needs checkpoint details'));
+  }
+  const { days } = calendar.month({ month: '2026-12' });
+  assert.deepEqual(days[0], { date, controls: 3, completedControls: 1, checkpoints: 1, completedCheckpoints: 0, inactiveCheckpoints: 1,
+    tasks: 0, completedTasks: 0, plans: 3, completedPlans: 1, planCheckpoints: 1, completedPlanCheckpoints: 0, inactivePlanCheckpoints: 1 });
+  assert.ok(days.slice(1).every(day => day.controls === 0 && day.plans === 0));
+});
+
 test('the calendar keeps plan deadlines and checkpoints distinct and follows the live planning setting', t => {
   const connection = new DatabaseSync(':memory:');
   t.after(() => connection.close());

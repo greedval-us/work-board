@@ -4,7 +4,7 @@ import { CONTROL_FIELDS } from '../../../shared/constants/control.js';
 import { localDate } from '../../../shared/dates.js';
 
 // Route-local card state only. Queries, results and operations belong to Pinia.
-export function useControlWorkspace(app, store, { closed = false } = {}) {
+export function useControlWorkspace(app, store, { closed = false, yearCalendar } = {}) {
   const refs = storeToRefs(store);
   const selected = shallowRef(null);
   const selectedCheckpoint = shallowRef('');
@@ -69,11 +69,15 @@ export function useControlWorkspace(app, store, { closed = false } = {}) {
   }
 
   watch([() => app.database?.generation, () => app.database?.ready], closeRecord, { flush: 'sync' });
-  onScopeDispose(store.acquire());
+  const tableVisible = () => !yearCalendar?.visible;
+  watch(tableVisible, (visible, _, onCleanup) => {
+    if (visible) onCleanup(store.acquire());
+  }, { immediate: true, flush: 'sync' });
+  const updateToday = () => store.updateToday({ refreshList: tableVisible() });
   onScopeDispose(() => { active = false; closeRecord(); });
 
   return { ...refs, draftFilters: store.draftFilters, formError: refs.mutationError, selected, selectedCheckpoint,
-    refresh: store.refresh, updateToday: store.updateToday, applyFilters: store.applyFilters, resetFilters: store.resetFilters,
+    refresh: store.refresh, updateToday, applyFilters: store.applyFilters, resetFilters: store.resetFilters,
     changeSort: store.changeSort, setPage: store.setPage, setPageSize: store.setPageSize,
     exportRecords: store.exportRecords, dismissActionErrors: store.dismissActionErrors,
     closeControl: store.closeControl, closeRecord, createRecord, openRecord, saveRecord,

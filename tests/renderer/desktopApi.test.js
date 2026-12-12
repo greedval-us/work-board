@@ -56,6 +56,23 @@ test('a main-process sqlite failure reaches the UI with a safe message and a sta
   });
 });
 
+test('public IPC messages respect the same length boundary on both sides', async t => {
+  const handlers = new Map();
+  let message = 'x'.repeat(500);
+  registerIpcHandlers({
+    ipcMain: { handle: (channel, fn) => handlers.set(channel, fn), removeHandler() {} },
+    requests: { 'tasks:list': () => { throw new ValidationError(message); } },
+    isTrusted: () => true, logger: { error() {} },
+  });
+  const invoke = () => handlers.get('tasks:list')({});
+  bridge(t, { tasks: { list: invoke } });
+  await assert.rejects(gateway.requestDesktop('tasks', 'list'), { code: 'VALIDATION', message });
+  message += 'x';
+  await assert.rejects(gateway.requestDesktop('tasks', 'list'), { code: 'VALIDATION', message: 'Проверьте введённые данные.' });
+  globalThis.window.desktopAPI.tasks.list = async () => ({ ok: false, error: { code: 'VALIDATION', message } });
+  await assert.rejects(gateway.requestDesktop('tasks', 'list'), { code: 'IPC_PROTOCOL' });
+});
+
 test('transport rejection and absent named methods become safe availability errors', async (t) => {
   bridge(t, { tasks: { list: async () => { throw new Error("Error invoking remote method 'tasks:list': SELECT * FROM C:\\secret\\data.sqlite"); } } });
   for (const call of [() => gateway.requestDesktop('tasks', 'list', {}), () => gateway.requestDesktop('tasks', 'remove', {}), () => gateway.requestDesktop('missing', 'invoke', {})]) {

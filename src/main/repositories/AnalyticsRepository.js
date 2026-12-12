@@ -1,4 +1,5 @@
-import { instructionDeadlineRange } from '../database/instructionDeadline.js';
+import { DATE_LIMITS } from '../../shared/constants/dates.js';
+import { CONTROL_IN_RANGE_SQL } from './controlRecords/calendarQueries.js';
 
 export class AnalyticsRepository {
   constructor(database, { planning = false } = {}) {
@@ -7,19 +8,28 @@ export class AnalyticsRepository {
     this.itemColumns = planning ? 'plan_item AS planItem,' : '';
   }
 
+  get dataVersion() {
+    const stamp = this.database.changeStamp;
+    return stamp ? [this.database.connectionState.generation, stamp.external, stamp.local] : null;
+  }
+
   records(filters) {
-    const bounds = instructionDeadlineRange(filters.from, filters.to).filter(([value]) => value);
-    const values = bounds.map(([value]) => value);
+    const values = {};
     const clauses = [];
-    if (bounds.length) clauses.push(`((${bounds.map(([, clause]) => clause).join(' AND ')}) OR control_schedule <> '')`);
     if (filters.executor) {
-      clauses.push('executor_search = ?');
-      values.push(filters.executor);
+      clauses.push('executor_search = $executor');
+      values.executor = filters.executor;
+    }
+    if (filters.from || filters.to) {
+      clauses.push(CONTROL_IN_RANGE_SQL);
+      values.from = filters.from || DATE_LIMITS.MIN;
+      values.to = filters.to || DATE_LIMITS.MAX;
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    return this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, deadline, status, ${this.itemColumns}
+    const statement = this.database.connection.prepare(`SELECT id, instruction_number AS instructionNumber, title, deadline, status, ${this.itemColumns}
       extended_until AS extendedUntil, closed_at AS closedAt, control_schedule AS controlSchedule,
-      executor AS executorLabel, executor_search AS executorKey FROM ${this.table} ${where} ORDER BY id`).iterate(...values);
+      executor AS executorLabel, executor_search AS executorKey FROM ${this.table} ${where} ORDER BY id`);
+    return clauses.length ? statement.iterate(values) : statement.iterate();
   }
 
   executorOptions() {

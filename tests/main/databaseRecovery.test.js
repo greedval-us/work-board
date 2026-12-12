@@ -58,6 +58,21 @@ function populateArchive(db, version) {
   });
 }
 
+test('a frozen unsigned v5 archive opens and keeps the published v5 and v11 deadline indexes', t => {
+  const { database, filePath } = fixture(t);
+  const archive = new DatabaseSync(filePath);
+  try {
+    archive.exec(readFileSync(new URL('./fixtures/work-board-v5.sql', import.meta.url), 'utf8'));
+    populateArchive(archive, 5);
+  } finally { archive.close(); }
+  assert.equal(database.replace({ filePath }).schemaVersion, migrations.at(-1).version);
+  assert.equal(database.connection.prepare('SELECT extended_until FROM instructions WHERE id = 37').get().extended_until, '2025-02-28');
+  const index = database.connection.prepare('SELECT sql FROM sqlite_schema WHERE name = ?');
+  for (const name of ['instructions_effective_deadline_status_idx', 'plans_effective_deadline_idx']) {
+    assert.ok(index.get(name).sql.endsWith("(COALESCE(NULLIF(extended_until, ''), deadline), status)"));
+  }
+});
+
 for (let version = 2; version <= 10; version++) {
   test(`opening unsigned Work Board v${version} preserves every original column and row across restart`, t => {
     const { directory, database, filePath } = fixture(t);

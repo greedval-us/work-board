@@ -5,6 +5,7 @@ import { PLAN_ACTIVITY_LIMIT, PLAN_ITEM_LIMIT } from '../../../../shared/plannin
 import ControlRecordDialog from '../../control/ControlRecordDialog.vue';
 import ControlRecordFields from '../../control/ControlRecordFields.vue';
 import { recordDialogProps } from '../../control/recordDialogProps.js';
+import { useControlDraftChanges } from '../../control/useControlDraftChanges.js';
 import { createPlanDraft, snapshotPlan } from '../planDraft.js';
 
 const props = defineProps(recordDialogProps);
@@ -14,9 +15,8 @@ const rowList = useTemplateRef('rowList');
 const fields = useTemplateRef('fields');
 const rows = ref([{ key: 0, draft: createPlanDraft(props.record) }]);
 let nextKey = 1;
-const initialValue = JSON.stringify(rows.value[0].draft);
-const initialSchedule = JSON.stringify(rows.value[0].draft.controlSchedule);
-const dirty = computed(() => rows.value.length !== 1 || JSON.stringify(rows.value[0].draft) !== initialValue);
+const { dirty: firstRowDirty, scheduleChanged } = useControlDraftChanges(() => rows.value[0].draft);
+const dirty = computed(() => rows.value.length !== 1 || firstRowDirty.value);
 
 function focusItem(index) {
   rowList.value?.children[index]?.querySelector('[name="planItem"]')?.focus();
@@ -37,7 +37,7 @@ async function removeRow(index) {
 
 function save() {
   const data = rows.value.map(row => snapshotPlan(row.draft, rows.value[0].draft));
-  if (props.record.id && JSON.stringify(data[0].controlSchedule) === initialSchedule) delete data[0].controlSchedule;
+  if (props.record.id && !scheduleChanged.value) delete data[0].controlSchedule;
   return props.saveRecord(data);
 }
 

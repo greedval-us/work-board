@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { fileURLToPath } from 'node:url';
-import { DEV_SERVER } from './src/shared/constants/runtime.js';
+import { APP_NAME, DEV_SERVER } from './src/shared/constants/runtime.js';
 
 export default defineConfig(({ command }) => ({
   plugins: [vue()],
   define: {
+    'import.meta.env.APP_NAME': JSON.stringify(APP_NAME),
     'import.meta.env.HMR_CONNECT_SOURCE': JSON.stringify(command === 'serve' ? ` ws://${DEV_SERVER.HOST}:${DEV_SERVER.PORT}` : ''),
   },
   root: 'src/renderer',

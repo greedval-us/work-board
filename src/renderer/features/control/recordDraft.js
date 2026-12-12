@@ -1,7 +1,7 @@
 import { CONTROL_FIELDS } from '../../../shared/constants/control.js';
 import { emptyControlSchedule } from '../../../shared/controlSchedule.js';
 
-function snapshotControlSchedule({ frequency, firstDate, customDates, marks, moves, dayOfMonth, dayOfWeek, monthOfYear, periodDates }) {
+export function snapshotControlSchedule({ frequency, firstDate, customDates, marks, moves, dayOfMonth, dayOfWeek, monthOfYear, periodDates }) {
   return {
     frequency, firstDate, customDates: [...customDates],
     marks: marks.map(({ date, text, actualDate }) => ({ date, text, ...(actualDate === undefined ? {} : { actualDate }) })),

@@ -324,6 +324,91 @@ test('checkpoint reminders follow moves, omit marked history and completed paren
   assert.equal(changed.popupPending, true);
 });
 
+test('a moved checkpoint and a replacement at its origin have independent read and popup receipts', t => {
+  const f = fixture(t);
+  f.setToday('2026-11-01');
+  const record = f.instruction({ deadline: '2026-11-30', controlSchedule: {
+    frequency: 'monthly', customDates: ['2026-10-01', '2026-10-31'],
+    moves: [{ from: '2026-10-31', to: '2026-11-02' }], periodDates: { '2026-10-01': '2026-10-31' },
+  } });
+  const items = f.service.list().items.map(reference);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].id, items[1].id);
+  assert.notEqual(items[0].occurrence, items[1].occurrence);
+  const flags = () => f.service.list().items.map(({ unread, popupPending }) => [unread, popupPending]);
+  f.service.acknowledge({ items: [items[0]], read: true });
+  f.service.recordShown([items[1]]);
+  assert.deepEqual(flags(), [[false, true], [true, false]]);
+  f.service.acknowledge({ items, read: true, popup: true });
+  f.database.close(); f.database.open();
+  assert.deepEqual(flags(), [[false, false], [false, false]]);
+
+  f.instructions.update(record.id, { controlSchedule: {
+    ...record.controlSchedule, marks: [{ date: '2026-10-31', text: 'Готово' }],
+  } });
+  f.service.acknowledge({ items, read: true });
+  assert.deepEqual(flags(), [[false, false]]);
+  assert.equal(f.service.repository.get().size, 1);
+});
+
+test('repeated acknowledgements do not write and only changed receipts are updated or removed', t => {
+  const { service, tasks, database } = fixture(t);
+  const task = tasks.create({ title: 'Дело', date: '2026-11-12' });
+  tasks.create({ title: 'Второе дело', date: '2026-11-13' });
+  const items = service.list().items.map(reference);
+  const before = database.changeStamp.local;
+  service.acknowledge({ items, read: true });
+  assert.equal(database.changeStamp.local - before, 2);
+  service.acknowledge({ items, read: true });
+  assert.equal(database.changeStamp.local - before, 2);
+  assert.equal(service.recordShown([items[0]]), true);
+  assert.equal(service.recordShown([items[0]]), true);
+  assert.equal(database.changeStamp.local - before, 3);
+  tasks.update(task.id, { completed: true });
+  const beforeRemoval = database.changeStamp.local;
+  service.acknowledge({ items, read: true });
+  assert.equal(database.changeStamp.local - beforeRemoval, 1);
+  assert.equal(database.connection.prepare('SELECT COUNT(*) AS count FROM app_settings').get().count, 0);
+});
+
+test('the current snapshot is reused only while the day, connection and local and external data are unchanged', t => {
+  const { database, service, tasks, setToday, filePath } = fixture(t);
+  const task = tasks.create({ title: 'Проверка', date: '2026-11-12' });
+  const scans = t.mock.method(tasks, 'occurrences');
+  const reads = t.mock.method(service.repository, 'get');
+  const first = service.list().items[0];
+  service.recordShown([first]);
+  service.acknowledge({ items: [first], read: true });
+  assert.equal(service.list().items[0].unread, false);
+  assert.equal(scans.mock.callCount(), 1);
+  assert.equal(reads.mock.callCount(), 1);
+
+  tasks.update(task.id, { title: 'Уточнение' });
+  assert.equal(service.list().items[0].title, 'Уточнение');
+  const external = new DatabaseService({ filePath });
+  external.open();
+  try { external.connection.exec('DELETE FROM notification_receipts'); }
+  finally { external.close(); }
+  assert.equal(service.list().items[0].unread, true);
+  setToday('2026-11-13');
+  assert.equal(service.list().items[0].occurrence, '2026-11-12:2026-11-13');
+  database.close(); database.open();
+  assert.equal(service.list().items[0].title, 'Уточнение');
+  assert.equal(scans.mock.callCount(), 5);
+});
+
+test('a failed receipt transaction never publishes uncommitted flags to the cached list', t => {
+  const { database, service, tasks } = fixture(t);
+  tasks.create({ title: 'Проверка', date: '2026-11-12' });
+  const items = service.list().items;
+  database.connection.exec(`CREATE TRIGGER fail_receipt AFTER INSERT ON notification_receipts
+    BEGIN SELECT RAISE(ABORT, 'write failed'); END`);
+  assert.throws(() => service.acknowledge({ items, read: true, popup: true }), /write failed/);
+  assert.deepEqual(service.list().items, items);
+  database.connection.exec('DROP TRIGGER fail_receipt');
+  assert.equal(service.acknowledge({ items, read: true }).items[0].unread, false);
+});
+
 test('read and popup receipts persist separately after reopening and renew on the next local day', t => {
   const f = fixture(t);
   f.tasks.create({ title: 'Дело', date: '2026-11-12' });
@@ -368,8 +453,9 @@ test('acknowledgement returns fresh items and saved receipts with one reminder s
 
 test('acknowledging across midnight returns the new day with fresh receipts', t => {
   const { service, tasks, setToday } = fixture(t);
-  tasks.create({ title: 'Дело', date: '2026-11-12' });
+  const task = tasks.create({ title: 'Дело', date: '2026-11-12' });
   const previous = reference(service.list().items[0]);
+  tasks.update(task.id, { title: 'Обновление перед полуночью' });
   const occurrences = tasks.occurrences.bind(tasks);
   t.mock.method(tasks, 'occurrences', request => {
     setToday('2026-11-13');

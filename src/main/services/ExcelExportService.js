@@ -9,8 +9,10 @@ import { REGISTRY_REPORT } from '../exports/excel/workbookConfig.js';
 const workerFile = typeof __WORK_BOARD_APP_ROOT__ === 'undefined'
   ? appPath('src/main/exports/excel/workbookWorker.js') : appPath('build/legacy/workbookWorker.cjs');
 
-function generateWorkbook(rows, normalized, exportedAt, { normalize, ...report }) {
+function generateWorkbook(rows, normalized, exportedAt, definition) {
   // Only serializable column definitions and the already validated snapshot cross the thread boundary.
+  const { sheet, section, closedSection, columns, full, short, overdue } = definition;
+  const report = { sheet, section, closedSection, columns, full, short, overdue };
   return new Promise((resolve, reject) => {
     const worker = new Worker(workerFile, { workerData: { rows, normalized, exportedAt, report }, execArgv: [] });
     worker.once('message', ({ bytes, error }) => error ? reject(error) : resolve(bytes));

@@ -1,4 +1,5 @@
 import { addCalendarDays, validateDate } from './dates.js';
+import { DATE_LIMITS } from './constants/dates.js';
 import { instructionDeadline } from './registry.js';
 import { INSTRUCTION_STATUS, URGENCY_WINDOW_DAYS } from './constants/registry.js';
 import { iterateControlCheckpoints } from './controlSchedule.js';
@@ -16,11 +17,6 @@ function notification(kind, record, date, today, scheduledDate = '') {
 
 export function deadlineNotificationHorizon(today) {
   return addCalendarDays(today, URGENCY_WINDOW_DAYS);
-}
-
-function firstCheckpointDate(schedule, fallback) {
-  return [schedule.firstDate, ...schedule.customDates, ...Object.values(schedule.periodDates ?? {}), ...(schedule.moves ?? []).map(move => move.to)]
-    .filter(Boolean).sort()[0] ?? fallback;
 }
 
 // Derive reminders from current records; receipt state never keeps finished work alive.
@@ -42,7 +38,7 @@ export function buildDeadlineNotifications({ instructions, scheduledInstructions
       if (record.status === INSTRUCTION_STATUS.COMPLETED) continue;
       const schedule = record.controlSchedule;
       const checkpoints = iterateControlCheckpoints(schedule, {
-        from: firstCheckpointDate(schedule, horizon), to: horizon, deadline: instructionDeadline(record),
+        from: DATE_LIMITS.MIN, to: horizon, deadline: instructionDeadline(record),
       });
       for (const checkpoint of checkpoints) {
         if (!checkpoint.scheduled || checkpoint.mark.trim()) continue;

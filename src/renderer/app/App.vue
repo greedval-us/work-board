@@ -7,6 +7,7 @@ import AppSidebar from './AppSidebar.vue';
 import AppLockScreen from './AppLockScreen.vue';
 import { useAppLockStore } from './appLockStore.js';
 import { useAppStore } from './appStore.js';
+import { useSidebarNavigation } from './useSidebarNavigation.js';
 import { useAppearance } from './useAppearance.js';
 import { useErrorStore } from './errorStore.js';
 import ErrorBoundary from './ErrorBoundary.vue';
@@ -19,19 +20,17 @@ const store = useAppStore();
 const appLock = useAppLockStore();
 const errors = useErrorStore();
 const notifications = useNotificationsStore();
-const compactQuery = window.matchMedia('(max-width: 1079px)');
-const compact = shallowRef(compactQuery.matches);
-const collapsed = shallowRef(compact.value);
+const {
+  compact, collapsed, frameCollapsed, overlayOpen, navigationLabel, closeNavigation, toggleNavigation,
+  containNavigationFocus, prepareNavigationEnter, prepareNavigationLeave,
+} = useSidebarNavigation();
 const mainContent = useTemplateRef('mainContent');
-const navigationToggle = useTemplateRef('navigationToggle');
-const sidebarFrame = useTemplateRef('sidebarFrame');
 const workspaceMounted = shallowRef(false);
 const startupFinished = shallowRef(false);
 const locking = shallowRef(false);
 const route = useRoute();
 const databaseName = computed(() => store.database?.ready ? store.database.filePath?.split(/[\\/]/).pop() : '');
 const storageLabel = computed(() => store.database?.ready ? 'Подключена' : 'Не выбрана');
-const navigationLabel = computed(() => collapsed.value ? 'Развернуть меню' : 'Свернуть меню');
 const currentDay = shallowRef(new Date());
 const dayFormatter = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
 let unsubscribeLock;
@@ -40,38 +39,7 @@ let focusBeforeLock;
 useDayClock(date => { currentDay.value = date; }, { startOnMount: true, midnightGraceMs: 100 });
 const { isDark, toggleAppearance } = useAppearance();
 const appearanceLabel = computed(() => isDark.value ? 'Включить светлую тему' : 'Включить тёмную тему');
-function resizeNavigation(event) {
-  compact.value = event.matches;
-  collapsed.value = event.matches;
-}
-function closeNavigation(restoreFocus = false) {
-  if (!compact.value || collapsed.value) return;
-  collapsed.value = true;
-  if (restoreFocus) nextTick(() => navigationToggle.value?.focus());
-}
-function toggleNavigation() {
-  collapsed.value = !collapsed.value;
-  if (compact.value && !collapsed.value) nextTick(() => sidebarFrame.value?.querySelector('.sidebar-close')?.focus());
-}
-function containNavigationFocus(event) {
-  if (!compact.value || collapsed.value || event.defaultPrevented) return;
-  const elements = [...sidebarFrame.value.querySelectorAll('.sidebar-floating a[href],.sidebar-floating button:not([disabled])')]
-    .filter(element => element.getClientRects().length);
-  const first = elements[0];
-  const last = elements.at(-1);
-  if ((!event.shiftKey && document.activeElement === last) || (event.shiftKey && document.activeElement === first)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first)?.focus();
-  }
-}
-function prepareNavigationLeave(element) {
-  element.inert = true;
-  element.setAttribute('aria-hidden', 'true');
-}
-function prepareNavigationEnter(element) {
-  element.inert = false;
-  element.removeAttribute('aria-hidden');
-}
+
 function beforeUnload(event) {
   if (!window.__workBoardAllowClose && (store.hasUnsavedGuards() || store.pendingOperations > 0 || store.databaseSwitching)) {
     event.preventDefault();
@@ -108,7 +76,6 @@ watch(() => appLock.blocked ? (appLock.status || appLock.error) : (store.initial
   document.getElementById('startup-screen')?.remove();
 }, { immediate: true });
 onMounted(() => {
-  compactQuery.addEventListener('change', resizeNavigation);
   unsubscribeNotificationOpen = subscribeNotificationOpen(payload => { void notifications.openFromSystem(payload); });
   unsubscribeLock = appLock.subscribe();
   void appLock.initialize();
@@ -119,7 +86,6 @@ onBeforeUnmount(() => {
   unsubscribeLock?.();
   unsubscribeNotificationOpen?.();
   document.documentElement.removeAttribute('data-app-lock-blocked');
-  compactQuery.removeEventListener('change', resizeNavigation);
   window.removeEventListener('beforeunload', beforeUnload);
   delete window.__workBoardConfirmClose;
 });
@@ -130,16 +96,17 @@ onBeforeUnmount(() => {
     @keydown.esc="closeNavigation(true)" @keydown.tab="containNavigationFocus">
     <a href="#main-content" class="skip-link" @click.prevent="mainContent?.focus()">Перейти к содержимому</a>
     <Transition name="navigation-shade">
-      <button v-if="compact && !collapsed" class="sidebar-backdrop" type="button" tabindex="-1" aria-label="Закрыть меню" @click="closeNavigation(true)" />
+      <button v-if="overlayOpen" class="sidebar-backdrop" type="button" tabindex="-1" aria-label="Закрыть меню" @click="closeNavigation(true)" />
     </Transition>
-    <div ref="sidebarFrame" class="sidebar-frame" :class="{ 'sidebar-frame-collapsed': compact || collapsed, 'sidebar-frame-overlay': compact && !collapsed }">
-      <AppSidebar :collapsed="compact || collapsed" :inert="compact && !collapsed" :aria-hidden="compact && !collapsed || undefined" @navigate="closeNavigation()" />
-      <button ref="navigationToggle" type="button" class="icon-button sidebar-toggle" :inert="compact && !collapsed"
-        :aria-expanded="!collapsed" :aria-controls="compact && !collapsed ? 'expanded-navigation' : 'main-navigation'"
+    <div ref="sidebarFrame" class="sidebar-frame"
+      :class="{ 'sidebar-frame-compact': compact, 'sidebar-frame-collapsed': frameCollapsed, 'sidebar-frame-overlay': overlayOpen }">
+      <AppSidebar :collapsed="frameCollapsed" :inert="overlayOpen" :aria-hidden="overlayOpen || undefined" @navigate="closeNavigation()" />
+      <button ref="navigationToggle" type="button" class="icon-button sidebar-toggle" :inert="overlayOpen"
+        :aria-expanded="!collapsed" :aria-controls="overlayOpen ? 'expanded-navigation' : 'main-navigation'"
         :aria-label="navigationLabel" :title="navigationLabel" @click="toggleNavigation">
         <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="17" aria-hidden="true" />
       </button>
-      <footer class="sidebar-footer" :inert="compact && !collapsed">
+      <footer class="sidebar-footer" :inert="overlayOpen">
         <RouterLink class="storage-link" to="/settings" :title="store.database?.filePath || 'Настройки хранилища'"
           :aria-label="databaseName ? `Настройки хранилища, ${databaseName}` : 'Настройки хранилища'">
           <span class="storage-symbol"><HardDrive :size="18" aria-hidden="true" /><i class="storage-dot" :class="{ 'storage-dot-ready': store.database?.ready }" /></span>
@@ -160,10 +127,10 @@ onBeforeUnmount(() => {
         </div>
       </footer>
       <Transition name="navigation-panel" @before-enter="prepareNavigationEnter" @before-leave="prepareNavigationLeave">
-        <AppSidebar v-if="compact && !collapsed" class="sidebar-floating" navigation-id="expanded-navigation" overlay @navigate="closeNavigation()" @close="closeNavigation(true)" />
+        <AppSidebar v-if="overlayOpen" class="sidebar-floating" navigation-id="expanded-navigation" overlay @navigate="closeNavigation()" @close="closeNavigation(true)" />
       </Transition>
     </div>
-    <div class="app-body" :inert="compact && !collapsed">
+    <div class="app-body" :inert="overlayOpen">
       <div v-if="store.error" class="error-banner" role="alert">
         <span>{{ store.error }}</span>
         <button type="button" class="text-button" :disabled="store.loading || store.saving" @click="store.initialize">

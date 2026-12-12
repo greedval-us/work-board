@@ -1,4 +1,5 @@
 import { computed, shallowRef, watch } from 'vue';
+import { MONTHS_PER_PERIOD } from '../../../../shared/constants/recurrence.js';
 import { controlPeriodForDate, listControlCheckpoints } from '../../../../shared/controlSchedule.js';
 import { addCalendarDays, formatDate, isDate } from '../../../../shared/dates.js';
 import { CALENDAR_MONTHS } from '../../../ui/calendarLabels.js';
@@ -11,8 +12,8 @@ function periodLabel(frequency, { start, end }) {
   const year = start.slice(0, 4);
   const month = Number(start.slice(5, 7));
   if (frequency === 'yearly') return `${year} год`;
-  if (frequency === 'semiannual') return `${Math.ceil(month / 6)}-е полугодие ${year}`;
-  if (frequency === 'quarterly') return `${Math.ceil(month / 3)}-й квартал ${year}`;
+  if (frequency === 'semiannual') return `${Math.ceil(month / MONTHS_PER_PERIOD[frequency])}-е полугодие ${year}`;
+  if (frequency === 'quarterly') return `${Math.ceil(month / MONTHS_PER_PERIOD[frequency])}-й квартал ${year}`;
   if (frequency === 'monthly') return `${CALENDAR_MONTHS[month - 1]} ${year}`;
   if (frequency === 'weekly') return `${formatDate(start)} — ${formatDate(end)}`;
   return formatDate(start);

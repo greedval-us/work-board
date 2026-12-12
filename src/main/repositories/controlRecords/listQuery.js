@@ -29,6 +29,16 @@ function registerCheckpointFunctions(connection) {
   registeredConnections.add(connection);
 }
 
+function orderBy(sort, extraSortColumns, sameCheckpoint) {
+  const direction = sort.direction.toUpperCase();
+  const nulls = sort.field === 'nextCheckpoint' || sort.field === 'controlFrequency' ? ' NULLS LAST' : '';
+  // Closed controls and the "today" filter have the same checkpoint value on every row.
+  const constantCheckpoint = sort.field === 'nextCheckpoint' && sameCheckpoint;
+  const sortColumn = constantCheckpoint ? 'NULL' : SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field];
+  const order = `ORDER BY ${sortColumn} ${direction}${nulls}`;
+  return sort.field === 'id' ? order : `${order}, id ${direction}`;
+}
+
 function queryParts({ filters, sort, offset, limit, today, closed }, extraSortColumns) {
   const scope = closed ? 'closed_at IS NOT NULL' : 'closed_at IS NULL';
   const clauses = [scope];
@@ -59,18 +69,12 @@ function queryParts({ filters, sort, offset, limit, today, closed }, extraSortCo
     clauses.push('status <> ?', `${NEXT_CHECKPOINT_SQL} < ?`);
     values.push(INSTRUCTION_STATUS.COMPLETED, today ?? localDate());
   }
-  const direction = sort.direction.toUpperCase();
-  const nulls = sort.field === 'nextCheckpoint' || sort.field === 'controlFrequency' ? ' NULLS LAST' : '';
-  // Closed controls and the "today" filter have the same checkpoint value on every row.
-  const constantCheckpoint = sort.field === 'nextCheckpoint' && (closed || checkpointDate);
-  const sortColumn = constantCheckpoint ? 'NULL' : SORT_COLUMNS[sort.field] ?? extraSortColumns[sort.field];
-  const order = `ORDER BY ${sortColumn} ${direction}${nulls}`;
   const nextCheckpoint = closed ? 'NULL' : checkpointDate ? '?' : NEXT_CHECKPOINT_SQL;
   return {
     scope, where: `WHERE ${clauses.join(' AND ')}`, values, offset, limit,
     computedColumns: `${nextCheckpoint} AS nextCheckpoint, ${CONTROL_FREQUENCY_SQL} AS controlFrequency`,
     selectValues: checkpointDate ? [checkpointDate, ...values] : values,
-    order: sort.field === 'id' ? order : `${order}, id ${direction}`,
+    order: orderBy(sort, extraSortColumns, closed || Boolean(checkpointDate)),
   };
 }
 

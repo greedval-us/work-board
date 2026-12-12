@@ -9,6 +9,9 @@ const APPEARANCE_STYLE_KEY = 'appearanceStyle';
 const TYPOGRAPHY_KEY = 'typography';
 const PLANNING_ENABLED_KEY = 'planningEnabled';
 const OFFICE_KEY = 'office';
+const SETTING_KEYS = ['theme', APPEARANCE_STYLE_KEY, TYPOGRAPHY_KEY, PLANNING_ENABLED_KEY, EXECUTOR_CONTACTS_KEY, OFFICE_KEY,
+  ...Object.keys(DEFAULT_SETTINGS.registryOptions).map(registryOptionKey)];
+const SELECT_SETTINGS = `SELECT key, value FROM app_settings WHERE key IN (${SETTING_KEYS.map(() => '?').join(', ')})`;
 const readPlanningEnabled = value => value === undefined ? DEFAULT_SETTINGS.planningEnabled : value === 'true';
 
 function readTypography(value) {
@@ -44,7 +47,7 @@ export class SettingsRepository {
   constructor(database) { this.database = database; }
 
   get() {
-    const rows = this.database.connection.prepare('SELECT key, value FROM app_settings').all();
+    const rows = this.database.connection.prepare(SELECT_SETTINGS).all(...SETTING_KEYS);
     const settings = new Map(rows.map(({ key, value }) => [key, value]));
     const registryOptions = Object.fromEntries(Object.entries(DEFAULT_SETTINGS.registryOptions).map(([field, defaults]) => [
       field, readRegistryOptions(settings.get(registryOptionKey(field)), defaults),

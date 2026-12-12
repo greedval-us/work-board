@@ -15,10 +15,7 @@ export const TASK_RECURRENCE_FREQUENCIES = Object.freeze({
   custom: 'Даты вручную',
 });
 
-export function validateTaskRecurrence(value, firstDate) {
-  if (value === undefined) return undefined;
-  const { frequency = '', dayOfWeek, dayOfMonth, monthOfYear, customDates } = validateRecord(value, 'Повтор задачи');
-  validateEnum(frequency, TASK_RECURRENCE_FREQUENCIES, 'Периодичность задачи');
+function validateSelectors({ frequency, dayOfWeek, dayOfMonth, monthOfYear, customDates }) {
   if (dayOfWeek !== undefined && (frequency !== 'weekly' || !isValidControlDayOfWeek(dayOfWeek))) {
     throw new ValidationError('Для еженедельной задачи выберите день недели от понедельника до воскресенья.');
   }
@@ -31,6 +28,13 @@ export function validateTaskRecurrence(value, firstDate) {
   if (customDates !== undefined && (frequency !== 'custom' || !Array.isArray(customDates))) {
     throw new ValidationError('Дополнительные даты выбираются при ручной настройке повторения задачи.');
   }
+}
+
+export function validateTaskRecurrence(value, firstDate) {
+  if (value === undefined) return undefined;
+  const { frequency = '', dayOfWeek, dayOfMonth, monthOfYear, customDates } = validateRecord(value, 'Повтор задачи');
+  validateEnum(frequency, TASK_RECURRENCE_FREQUENCIES, 'Периодичность задачи');
+  validateSelectors({ frequency, dayOfWeek, dayOfMonth, monthOfYear, customDates });
   if (!frequency) return undefined;
 
   const recurrence = {
@@ -71,4 +75,17 @@ export function firstTaskOccurrence(task) {
 
 export function isTaskOccurrence(task, date) {
   return isDate(date) && !taskOccurrenceDates(task, { from: date, to: date }).next().done;
+}
+
+// Build the manual-date index only for operations that check multiple moves.
+export function taskOccurrenceLookup(task) {
+  if (!task.recurrence) return () => false;
+  if (task.recurrence.frequency !== 'custom') return date => isTaskOccurrence(task, date);
+  const firstDate = task.seriesDate ?? task.date;
+  let dates;
+  return date => {
+    if (date <= firstDate) return date === firstDate;
+    dates ??= new Set(task.recurrence.customDates);
+    return dates.has(date);
+  };
 }

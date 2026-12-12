@@ -42,7 +42,7 @@ export function findTask(connection, id, date) {
   if (!task?.recurrence || date === undefined) return task;
   const originalDate = originalOccurrenceDate(task, date, movesAt(connection, id, date));
   if (!originalDate) return null;
-  const completed = connection.prepare('SELECT 1 FROM calendar_task_completions WHERE task_id = ? AND date = ?').get(id, originalDate);
+  const completed = connection.prepare('SELECT 1 FROM calendar_task_completions WHERE task_id = ? AND date = ? AND archived = 0').get(id, originalDate);
   return occurrenceView(task, date, Boolean(completed), originalDate);
 }
 
@@ -53,7 +53,7 @@ function withSeriesOccurrences(connection, tasks, day, options) {
   const completed = connection.prepare(`SELECT c.task_id AS taskId
     FROM json_each(?) AS candidate
     JOIN calendar_task_completions AS c ON c.task_id = json_extract(candidate.value, '$[0]')
-      AND c.date = json_extract(candidate.value, '$[1]')`).all(JSON.stringify(candidates));
+      AND c.date = json_extract(candidate.value, '$[1]') AND c.archived = 0`).all(JSON.stringify(candidates));
   const completedIds = new Set(completed.map(({ taskId }) => taskId));
   const records = [
     ...tasks.filter(task => !task.recurrence),
@@ -81,10 +81,10 @@ export function occurrencesInRange(connection, range) {
   const moves = connection.prepare(`${SELECT_MOVES}
     WHERE original_date BETWEEN $from AND $to OR target_date BETWEEN $from AND $to`).all(range);
   const completions = connection.prepare(`SELECT task_id AS taskId, date FROM calendar_task_completions
-    WHERE date BETWEEN $from AND $to
+    WHERE date BETWEEN $from AND $to AND archived = 0
     UNION ALL
     SELECT c.task_id AS taskId, c.date FROM calendar_task_moves AS m
     JOIN calendar_task_completions AS c ON c.task_id = m.task_id AND c.date = m.original_date
-    WHERE m.target_date BETWEEN $from AND $to`).all(range);
+    WHERE m.target_date BETWEEN $from AND $to AND c.archived = 0`).all(range);
   return listTaskOccurrences(tasks, moves, completions, range);
 }

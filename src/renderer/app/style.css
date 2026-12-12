@@ -58,6 +58,7 @@ svg { flex-shrink: 0; }
   border-right: 1px solid var(--border);
   transition: width 240ms var(--motion-ease-out);
 }
+.sidebar-frame-compact { transition: none; }
 .sidebar-frame-collapsed { --sidebar-width: 52px; }
 .sidebar-frame-overlay { z-index: 30; }
 .sidebar-backdrop { position: absolute; inset: 0; z-index: 20; border: 0; background: rgb(22 27 40 / .15); backdrop-filter: blur(2px); }
@@ -214,9 +215,6 @@ svg { flex-shrink: 0; }
   }
 }
 
-@media (max-width: 1079px) {
-  .sidebar-frame { transition: none; }
-}
 @media (max-width: 760px) {
   .page { padding: 15px; }
 }

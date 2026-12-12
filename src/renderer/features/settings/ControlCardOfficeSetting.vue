@@ -34,7 +34,7 @@ function clearOfficeFeedback() {
   showOfficeError.value = false;
 }
 
-async function saveOffice(event) {
+async function submitOffice(event) {
   if (props.disabled || !officeChanged.value) return;
   const select = event.currentTarget.elements.namedItem('office');
   const value = officeDraft.value;
@@ -51,7 +51,7 @@ async function saveOffice(event) {
 </script>
 
 <template>
-  <form data-control-card-office @submit.prevent="saveOffice">
+  <form data-control-card-office @submit.prevent="submitOffice">
     <label>
       <span>{{ CONTROL_CARD_OFFICE_LABEL }}</span>
       <select v-model="officeDraft" name="office" :disabled="props.disabled"

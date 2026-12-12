@@ -13,19 +13,16 @@ export function firstScheduledMonth(schedule, deadline) {
   return (first || schedule.firstDate).slice(0, 7);
 }
 
+function explicitMonth(schedule, today) {
+  if (schedule.frequency !== 'custom' && (!schedule.periodDates || isDate(schedule.firstDate))) return;
+  const dates = [...effectiveCustomDates(schedule), ...Object.values(schedule.periodDates ?? {}).filter(Boolean)].sort();
+  return (dates.find(date => date >= today) || dates.at(-1))?.slice(0, 7);
+}
+
 export function startingMonth(schedule, { controlDate, deadline }, today = localDate()) {
+  const month = explicitMonth(schedule, today);
+  if (month) return month;
   const recentMark = schedule.marks.at(-1)?.date;
-  if (schedule.frequency === 'custom' && schedule.customDates.length) {
-    const dates = effectiveCustomDates(schedule);
-    const upcoming = dates.find(date => date >= today);
-    return (upcoming || dates.at(-1)).slice(0, 7);
-  }
-  if (schedule.periodDates && !isDate(schedule.firstDate)) {
-    const dates = [...effectiveCustomDates(schedule), ...Object.values(schedule.periodDates).filter(Boolean)].sort();
-    const upcoming = dates.find(date => date >= today);
-    const date = upcoming || dates.at(-1);
-    if (date) return date.slice(0, 7);
-  }
   if (schedule.frequency && isDate(schedule.firstDate)) {
     if (schedule.firstDate >= today) {
       const firstMonth = schedule.frequency === 'yearly' && schedule.monthOfYear !== undefined

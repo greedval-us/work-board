@@ -448,7 +448,9 @@ test('switching databases closes the old reminder even while the new database ca
 
 test('a displayed toast is not shown again when revalidating its delivery temporarily fails', t => {
   const f = fixture(t);
-  f.task(); f.scheduler.start();
+  const task = f.task();
+  f.scheduler.start();
+  f.tasks.update(task.id, { title: 'Обновлённая задача' });
   const read = t.mock.method(f.tasks, 'occurrences', () => { throw new Error('database temporarily busy'); });
   f.shown[0].emit('show');
   read.mock.restore();

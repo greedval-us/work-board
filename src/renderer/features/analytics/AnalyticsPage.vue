@@ -8,6 +8,7 @@ import { useAnalyticsStore, usePlanningAnalyticsStore } from './analyticsStore.j
 import { useAppStore } from '../../app/appStore.js';
 import { analyticsExecutorOptions } from './analyticsFilters.js';
 import PageHeading from '../../ui/PageHeading.vue';
+import { useDayClock } from '../../ui/useDayClock.js';
 import AnalyticsFilters from './components/AnalyticsFilters.vue';
 import AnalyticsSummary from './components/AnalyticsSummary.vue';
 import AnalyticsExecutors from './components/AnalyticsExecutors.vue';
@@ -23,6 +24,7 @@ const details = computed(() => props.planning ? data.value?.plans : data.value?.
 const period = computed(() => `${appliedFilters.value.from ? formatDate(appliedFilters.value.from) : 'Начало наблюдений'} — ${appliedFilters.value.to ? formatDate(appliedFilters.value.to) : 'без ограничения'}`);
 const executors = computed(() => analyticsExecutorOptions(executorOptions.value, app.registryOptions.executor, appliedFilters.value.executor));
 const release = store.acquire(); onScopeDispose(release);
+useDayClock(store.refreshDay, { startOnMount: true, visibility: true });
 const refresh = () => store.refresh({ force: true, keepData: Boolean(data.value) });
 </script>
 <template>
@@ -30,6 +32,7 @@ const refresh = () => store.refresh({ force: true, keepData: Boolean(data.value)
     <div class="analytics-page-heading"><PageHeading :title="planning ? 'Аналитика планирования' : 'Аналитика контроля'" /><button type="button" class="analytics-button" :disabled="!ready || loading" @click="refresh"><RefreshCw :size="15" aria-hidden="true" />Обновить</button></div>
     <template v-if="ready">
       <AnalyticsFilters :filters="draftFilters" :applied="appliedFilters" :executors="executors" :error="filterError"
+        :active-period="store.activePeriod" @period="store.applyPeriod"
         :changed="filtersChanged" :disabled="app.databaseSwitching" @change="Object.assign(draftFilters, $event)"
         @select-executor="store.selectExecutor" @apply="store.applyFilters" @reset="store.resetFilters" />
       <div class="analytics-period">
