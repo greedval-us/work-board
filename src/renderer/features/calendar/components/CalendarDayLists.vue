@@ -53,7 +53,7 @@ function toggleTask(event, item) {
     <div v-else-if="error" class="calendar-alert" role="alert"><p>{{ error }}</p><button class="calendar-button" @click="emit('retry')">Повторить</button></div>
     <template v-else>
       <section class="calendar-day-section" aria-labelledby="calendar-controls-heading">
-        <div class="calendar-list-heading"><FileText :size="15" aria-hidden="true" /><h3 id="calendar-controls-heading">Указания</h3><span class="calendar-list-count" :aria-label="`На контроле: ${counts.activeControls}`">{{ counts.activeControls }}</span><span v-if="counts.completedControls" class="calendar-completed-count" :aria-label="`Исполнено: ${counts.completedControls}`" :title="`Исполнено: ${counts.completedControls}`"><Check :size="12" aria-hidden="true" />{{ counts.completedControls }}</span></div>
+        <div class="calendar-list-heading"><FileText aria-hidden="true" /><h3 id="calendar-controls-heading">Указания</h3><span class="calendar-list-count" :aria-label="`На контроле: ${counts.activeControls}`">{{ counts.activeControls }}</span><span v-if="counts.completedControls" class="calendar-completed-count" :aria-label="`Исполнено: ${counts.completedControls}`" :title="`Исполнено: ${counts.completedControls}`"><Check aria-hidden="true" />{{ counts.completedControls }}</span></div>
         <div class="calendar-list-body" tabindex="0" role="region" aria-label="Указания на выбранный день">
         <p v-if="!instructionRows.length" class="calendar-empty-list">Указаний к этому сроку нет.</p>
         <ul v-else class="calendar-record-list">
@@ -65,11 +65,11 @@ function toggleTask(event, item) {
       </section>
       <section class="calendar-day-section" aria-labelledby="calendar-checkpoints-heading">
         <div class="calendar-list-heading">
-          <Flag :size="15" aria-hidden="true" />
+          <Flag aria-hidden="true" />
           <h3 id="calendar-checkpoints-heading">Промежуточный контроль</h3>
           <span class="calendar-list-count" :aria-label="`Без отметки: ${checkpointList.open}`">{{ checkpointList.open }}</span>
           <span v-if="checkpointList.marked" class="calendar-completed-count" :aria-label="`С отметкой: ${checkpointList.marked}`" :title="`С отметкой: ${checkpointList.marked}`">
-            <Check :size="12" aria-hidden="true" />{{ checkpointList.marked }}
+            <Check aria-hidden="true" />{{ checkpointList.marked }}
           </span>
         </div>
         <div class="calendar-list-body" tabindex="0" role="region" aria-labelledby="calendar-checkpoints-heading">
@@ -82,7 +82,7 @@ function toggleTask(event, item) {
         </div>
       </section>
       <section v-if="planDeadlines.length || planChecks.length" class="calendar-day-section calendar-plans-section" aria-labelledby="calendar-plans-heading">
-        <div class="calendar-list-heading"><CalendarCheck :size="15" aria-hidden="true" /><h3 id="calendar-plans-heading">Планирование</h3></div>
+        <div class="calendar-list-heading"><CalendarCheck aria-hidden="true" /><h3 id="calendar-plans-heading">Планирование</h3></div>
         <div class="calendar-list-body" tabindex="0" role="region" aria-labelledby="calendar-plans-heading">
           <ul class="calendar-record-list">
             <li v-for="item in planDeadlines" :key="`deadline-${item.id}`">
@@ -96,7 +96,7 @@ function toggleTask(event, item) {
         </div>
       </section>
       <section class="calendar-day-section" aria-labelledby="calendar-tasks-heading">
-        <div class="calendar-list-heading"><ListTodo :size="15" aria-hidden="true" /><h3 id="calendar-tasks-heading">Мои задачи</h3><span class="calendar-list-count" :aria-label="`Невыполненных задач: ${counts.activeTasks}`">{{ counts.activeTasks }}</span><span v-if="counts.completedTasks" class="calendar-completed-count" :aria-label="`Выполнено: ${counts.completedTasks}`" :title="`Выполнено: ${counts.completedTasks}`"><Check :size="12" aria-hidden="true" />{{ counts.completedTasks }}</span><button class="calendar-add-task" :disabled="disabled" aria-label="Добавить задачу на выбранный день" @click="emit('newTask')"><ActionIcon name="create" :size="17" /></button></div>
+        <div class="calendar-list-heading"><ListTodo aria-hidden="true" /><h3 id="calendar-tasks-heading">Мои задачи</h3><span class="calendar-list-count" :aria-label="`Невыполненных задач: ${counts.activeTasks}`">{{ counts.activeTasks }}</span><span v-if="counts.completedTasks" class="calendar-completed-count" :aria-label="`Выполнено: ${counts.completedTasks}`" :title="`Выполнено: ${counts.completedTasks}`"><Check aria-hidden="true" />{{ counts.completedTasks }}</span><button class="calendar-add-task" :disabled="disabled" aria-label="Добавить задачу на выбранный день" @click="emit('newTask')"><ActionIcon name="create" :size="17" /></button></div>
         <div class="calendar-list-body" tabindex="0" role="region" aria-label="Задачи на выбранный день">
         <p v-if="taskError" class="calendar-task-error" role="alert">{{ taskError }}</p>
         <p v-if="!taskRows.length" class="calendar-empty-list">Пока свободно. Добавьте задачу на этот день.</p>

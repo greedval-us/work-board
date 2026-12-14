@@ -51,7 +51,7 @@ const rows = computed(() => props.items.map(item => ({
     closedAt: props.closed && item.closedAt ? formatDate(localDate(new Date(item.closedAt))) : '',
   },
   checkpointLabel: formatDate(item.nextCheckpoint),
-  checkpointOverdue: isControlOverdue(item.nextCheckpoint, props.today, item.status, props.closed),
+  checkpointOverdue: !item.checkpointMarked && isControlOverdue(item.nextCheckpoint, props.today, item.status, props.closed),
   frequencyLabel: item.controlFrequency ? CONTROL_FREQUENCIES[item.controlFrequency] : '',
 })));
 const groups = computed(() => props.groupRows ? props.groupRows(rows.value) : [{ key: '', rows: rows.value }]);

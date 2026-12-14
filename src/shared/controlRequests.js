@@ -8,7 +8,12 @@ import { ValidationError } from './errors.js';
 import { validateDateRange, validateEnum as enumValue, validateLimitedText, validateRecord as record } from './validation.js';
 
 export function emptyFilters() {
-  return { instructionNumber: '', deadlineFrom: '', deadlineTo: '', executor: '', documentType: '', status: '', executionMark: '', checkpoint: '' };
+  return { instructionNumber: '', deadlineFrom: '', deadlineTo: '', executor: '', documentType: '', status: '',
+    executionMark: '', checkpoint: '', checkpointFrom: '', checkpointTo: '' };
+}
+
+export function hasInvalidDateRange({ deadlineFrom, deadlineTo, checkpointFrom, checkpointTo }) {
+  return Boolean((deadlineTo && deadlineFrom > deadlineTo) || (checkpointTo && checkpointFrom > checkpointTo));
 }
 
 export function normalizeFilters(value = {}) {
@@ -20,6 +25,9 @@ export function normalizeFilters(value = {}) {
   if (filters.deadlineFrom) validateDate(filters.deadlineFrom, 'Срок с');
   if (filters.deadlineTo) validateDate(filters.deadlineTo, 'Срок по');
   validateDateRange(filters.deadlineFrom, filters.deadlineTo);
+  if (filters.checkpointFrom) validateDate(filters.checkpointFrom, 'Промежуточный контроль с');
+  if (filters.checkpointTo) validateDate(filters.checkpointTo, 'Промежуточный контроль по');
+  validateDateRange(filters.checkpointFrom, filters.checkpointTo);
   if (filters.status) enumValue(filters.status, INSTRUCTION_STATUSES, 'Статус');
   if (filters.checkpoint) enumValue(filters.checkpoint, CHECKPOINT_FILTER_LABELS, 'Промежуточный контроль');
   return filters;

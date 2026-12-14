@@ -73,6 +73,29 @@ test('today distinguishes weekly occurrences from manual dates, moves, period re
 for (const Repository of [InstructionRepository, PlanRepository]) {
   const plans = Repository === PlanRepository;
 
+  test(`${Repository.name} filters actual scheduled dates inclusively and keeps the matching date in exports`, t => {
+    const { records, create } = fixture(t, Repository);
+    const from = '2026-11-14';
+    const marked = create('А', { controlSchedule: { frequency: 'daily', firstDate: '2026-11-01', marks: [{ date: from, text: 'Есть' }] } });
+    const moved = create('Б', { controlSchedule: { frequency: 'weekly', firstDate: '2026-11-02', moves: [{ from: '2026-11-09', to: today }] } });
+    create('В', { controlSchedule: {} });
+    create('Г', { controlSchedule: { frequency: 'custom', customDates: ['2026-11-13', '2026-11-16'] } });
+    const filters = { checkpointFrom: from, checkpointTo: today, executor: 'иван' };
+    const request = { today, filters, sort: { field: 'nextCheckpoint', direction: 'asc' }, limit: 1 };
+    const page = records.list(request);
+    assert.equal(page.total, 2);
+    assert.equal(page.items[0].checkpointMarked, 1);
+    assert.deepEqual(records.all(request).map(row => [row.id, row.nextCheckpoint]), [[marked.id, from], [moved.id, today]]);
+    assert.deepEqual(records.all({ ...request, reportType: 'short' }).map(row => row.id), [marked.id, moved.id]);
+    const count = changes => records.list({ ...request, filters: { ...filters, ...changes } }).total;
+    assert.equal(count({ checkpoint: 'overdue' }), 0);
+    assert.equal(count({ checkpoint: 'overdue', checkpointFrom: '2026-11-13' }), 2);
+    assert.equal(count({ checkpoint: 'today', checkpointTo: from }), 0);
+    assert.equal(count({ checkpointFrom: today }), 2);
+    assert.equal(count({ checkpointTo: '' }), 3);
+    assert.throws(() => count({ checkpointTo: '2026-11-13' }));
+  });
+
   test(`${Repository.name} short snapshots only return report fields and skip unused checkpoint calculations`, t => {
     const { records, create, calls } = fixture(t, Repository);
     const fields = { incomingNumber: '001', summary: 'Проверить', executionMark: 'В работе', extendedUntil: '2026-11-22' };

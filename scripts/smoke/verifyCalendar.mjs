@@ -102,6 +102,12 @@ export async function verifyCalendar(driver, fixture, { generation, created }) {
     await wait(`Boolean(document.querySelector(${JSON.stringify(overdueCell)})) && Boolean(document.querySelector(${JSON.stringify(taskCell)}))`);
     await assertTint(overdueCell, '--error-surface', false);
     await assertTint(taskCell, '--accent-surface', true);
+    const taskIcon = await js(`(() => {
+      const icon = document.querySelector('${taskCell} .calendar-date-count svg');
+      const bounds = icon.getBoundingClientRect();
+      return { width: bounds.width, height: bounds.height };
+    })()`);
+    assert.deepEqual(taskIcon, { width: 32, height: 32 });
   } finally {
     if (taskOnly) await api('tasks', 'remove', { generation, id: taskOnly.id });
     await api('instructions', 'remove', { generation, id: overdue.id });

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useT
 import { RotateCcw, X } from 'lucide-vue-next';
 import ActionIcon from '../../../ui/ActionIcon.vue';
 import { CHECKPOINT_FILTER_LABELS } from '../../../../shared/registry.js';
+import { hasInvalidDateRange } from '../../../../shared/controlRequests.js';
 import { CONTROL_FILTER_LIMITS as FILTER_LIMITS } from '../../../../shared/constants/control.js';
 import { INSTRUCTION_OPTION_LABELS } from '../../../../shared/constants/settings.js';
 
@@ -21,13 +22,17 @@ const nativePopover = typeof HTMLElement.prototype.showPopover === 'function';
 let restoreFocus = false;
 
 const shortDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value.slice(8)}.${value.slice(5, 7)}` : value;
+function dateCondition(key, title, from, to, prefix = '') {
+  const dates = from && to ? `${shortDate(from)}–${shortDate(to)}` : `${from ? 'с' : 'по'} ${shortDate(from || to)}`;
+  return { key, label: prefix + dates, detail: `${title}: ${from || 'без начала'} — ${to || 'без окончания'}, включительно` };
+}
 const appliedConditions = computed(() => {
   const filters = props.appliedFilters;
   const conditions = [];
   if (filters.instructionNumber) conditions.push({ key: 'number', label: `№ ${filters.instructionNumber}`, detail: `Подписной номер: ${filters.instructionNumber}` });
-  if (filters.deadlineFrom || filters.deadlineTo) conditions.push({ key: 'deadline',
-    label: filters.deadlineFrom && filters.deadlineTo ? `${shortDate(filters.deadlineFrom)}–${shortDate(filters.deadlineTo)}` : `${filters.deadlineFrom ? 'с' : 'по'} ${shortDate(filters.deadlineFrom || filters.deadlineTo)}`,
-    detail: `Действующий срок: ${filters.deadlineFrom || 'без начала'} — ${filters.deadlineTo || 'без окончания'}, включительно` });
+  if (filters.deadlineFrom || filters.deadlineTo) conditions.push(dateCondition('deadline', 'Действующий срок', filters.deadlineFrom, filters.deadlineTo));
+  if (filters.checkpointFrom || filters.checkpointTo) conditions.push(dateCondition('checkpointRange', 'Промежуточный контроль',
+    filters.checkpointFrom, filters.checkpointTo, 'Контроль '));
   if (filters.executor) conditions.push({ key: 'executor', label: filters.executor, detail: `Исполнитель: ${filters.executor}` });
   if (filters.documentType) conditions.push({ key: 'documentType', label: filters.documentType,
     detail: `${INSTRUCTION_OPTION_LABELS.documentType}: ${filters.documentType}` });
@@ -77,7 +82,7 @@ function dismissFallback(event) {
 }
 function apply() {
   emit('apply');
-  if (!props.filters.deadlineFrom || !props.filters.deadlineTo || props.filters.deadlineFrom <= props.filters.deadlineTo) closePanel();
+  if (!hasInvalidDateRange(props.filters)) closePanel();
 }
 function reset() { emit('reset'); closePanel(); }
 function resize() { if (expanded.value) positionPanel(); }
@@ -116,8 +121,21 @@ onBeforeUnmount(() => {
               <option v-for="type in props.documentTypes" :key="type" :value="type">{{ type }}</option>
             </select>
           </label>
-          <label v-if="!props.closed" class="registry-field"><span>Промежуточный контроль</span><select :value="props.filters.checkpoint" data-filter="checkpoint" @change="update('checkpoint', $event)"><option value="">{{ props.allLabel }}</option><option v-for="(label, value) in CHECKPOINT_FILTER_LABELS" :key="value" :value="value">{{ label }}</option></select></label>
-          <label class="registry-field registry-field-wide"><span>Отметка об исполнении</span><input :value="props.filters.executionMark" data-filter="executionMark" type="search" :maxlength="FILTER_LIMITS.executionMark" placeholder="Текст комментария" @input="update('executionMark', $event)" /></label>
+          <label class="registry-field"><span>Отметка об исполнении</span><input :value="props.filters.executionMark" data-filter="executionMark" type="search" :maxlength="FILTER_LIMITS.executionMark" placeholder="Текст комментария" @input="update('executionMark', $event)" /></label>
+          <template v-if="!props.closed">
+            <label class="registry-field"><span>Промежуточный контроль</span>
+              <select :value="props.filters.checkpoint" data-filter="checkpoint" @change="update('checkpoint', $event)">
+                <option value="">{{ props.allLabel }}</option>
+                <option v-for="(label, value) in CHECKPOINT_FILTER_LABELS" :key="value" :value="value">{{ label }}</option>
+              </select>
+            </label>
+            <label class="registry-field"><span>Промежуточный контроль с</span>
+              <input :value="props.filters.checkpointFrom" data-filter="checkpointFrom" type="date" @input="update('checkpointFrom', $event)" />
+            </label>
+            <label class="registry-field"><span>Промежуточный контроль по</span>
+              <input :value="props.filters.checkpointTo" data-filter="checkpointTo" type="date" :min="props.filters.checkpointFrom || undefined" @input="update('checkpointTo', $event)" />
+            </label>
+          </template>
         </fieldset>
         <div class="registry-filter-footer"><p v-if="props.error" class="registry-inline-error" role="alert">{{ props.error }}</p><p v-else class="registry-help">Все условия — одновременно. Даты включительно.</p><div class="registry-actions"><button class="registry-button" type="button" :disabled="props.disabled" @click="reset">Сбросить</button><button class="registry-button registry-button-primary" type="submit" :disabled="props.disabled">Применить</button></div></div>
       </form>
