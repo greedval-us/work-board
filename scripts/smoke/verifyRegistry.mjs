@@ -175,6 +175,11 @@ export async function verifyRegistry(driver, fixture, { generation, created, ove
   await openFilters();
   await fill(checkpointRange, { 0: today, 1: today });
   await click('Применить', '.registry-filters button');
+  // All 27 deadlines match, even though only two records have a check today.
+  await wait("!document.querySelector('.registry-filters[data-open=true]') && document.querySelector('.registry-count')?.textContent === '27'");
+  await openFilters();
+  await fill(retainedFilters, { 0: '', 1: '', 2: 'иванов' });
+  await click('Применить', '.registry-filters button');
   await wait("document.querySelector('.registry-count')?.textContent === '2'");
   assert.deepEqual(await visibleCheckpoints(), {
     [created.instructionNumber]: { date: today, overdue: false },
@@ -182,6 +187,7 @@ export async function verifyRegistry(driver, fixture, { generation, created, ove
   });
   await openFilters();
   await fill(checkpointRange, { 0: '', 1: '' });
+  await fill(retainedFilters, { 0: today, 1: today, 2: 'иванов' });
   await fill(checkpointFilter, { 0: 'overdue' });
   await click('Применить', '.registry-filters button');
   await wait("document.querySelector('.registry-count')?.textContent === '1'");

@@ -73,6 +73,24 @@ test('today distinguishes weekly occurrences from manual dates, moves, period re
 for (const Repository of [InstructionRepository, PlanRepository]) {
   const plans = Repository === PlanRepository;
 
+  test(`${Repository.name} combines deadline and checkpoint periods with OR in pages and exports`, t => {
+    const { records, create } = fixture(t, Repository);
+    const checkpoint = create('А');
+    const deadline = create('Б', { deadline: '2026-11-12', extendedUntil: today, controlSchedule: {} });
+    const both = create('В', { deadline: today });
+    create('Г', { deadline: today, extendedUntil: '2026-11-21', controlSchedule: {} });
+    create('Д', { executor: 'Петров', deadline: today });
+    const filters = { deadlineFrom: today, deadlineTo: today, checkpointFrom: today, checkpointTo: today, executor: 'иван' };
+    const request = { today, filters, limit: 1, sort: { field: 'id', direction: 'asc' } };
+    const page = records.list(request);
+    assert.equal(page.total, 3);
+    assert.equal(page.items[0].id, checkpoint.id);
+    const ids = [checkpoint.id, deadline.id, both.id];
+    assert.deepEqual(records.all(request).map(row => row.id), ids);
+    assert.deepEqual(records.all({ ...request, reportType: 'short' }).map(row => row.id), ids);
+    assert.deepEqual(records.all({ ...request, filters: { ...filters, deadlineFrom: '', checkpointTo: '' } }).map(row => row.id), ids);
+  });
+
   test(`${Repository.name} filters actual scheduled dates inclusively and keeps the matching date in exports`, t => {
     const { records, create } = fixture(t, Repository);
     const from = '2026-11-14';
