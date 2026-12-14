@@ -28,6 +28,11 @@ function formatRow(item, reportType) {
   };
 }
 
+function dateSelectionParameters(filters) {
+  return (filters.deadlineFrom || filters.deadlineTo) && (filters.checkpointFrom || filters.checkpointTo)
+    ? [['Отбор по датам', 'Действующий срок или промежуточный контроль']] : [];
+}
+
 function reportParameters(report, { reportType, filters, sort }, exportedDate) {
   if (reportType === REGISTRY_REPORT_TYPE.OVERDUE) return [
     ['Период', 'За всё время'], ['Состояние на', formatDate(exportedDate)],
@@ -36,6 +41,7 @@ function reportParameters(report, { reportType, filters, sort }, exportedDate) {
   return [
     ['Подписной номер', filters.instructionNumber || 'Все'],
     ...(filters.documentType ? [['Вид документа', filters.documentType]] : []),
+    ...dateSelectionParameters(filters),
     ['Действующий срок с', filters.deadlineFrom ? formatDate(filters.deadlineFrom) : 'Все'],
     ['Действующий срок по', filters.deadlineTo ? formatDate(filters.deadlineTo) : 'Все'],
     ['Исполнитель', filters.executor || 'Все'], ['Статус', INSTRUCTION_STATUSES[filters.status] || 'Все'],
