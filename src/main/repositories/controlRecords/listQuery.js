@@ -1,5 +1,6 @@
 import { INSTRUCTION_STATUS, localDate, normalizeSearch } from '../../../shared/registry.js';
-import { CONTROL_FREQUENCIES, getNextControlCheckpoint, hasUnmarkedControlCheckpoint } from '../../../shared/controlSchedule.js';
+import { CONTROL_FREQUENCIES, getNextControlCheckpoint, hasUnmarkedControlCheckpoint, iterateControlCheckpoints } from '../../../shared/controlSchedule.js';
+import { DATE_LIMITS } from '../../../shared/constants/dates.js';
 import { EFFECTIVE_INSTRUCTION_DEADLINE_SQL, instructionDeadlineRange } from '../../database/instructionDeadline.js';
 
 const NEXT_CHECKPOINT_SQL = `next_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL})`;
@@ -23,6 +24,14 @@ function registerCheckpointFunctions(connection) {
   });
   connection.function('has_unmarked_instruction_checkpoint', { deterministic: true, directOnly: true }, (schedule, deadline, date) => {
     return schedule && hasUnmarkedControlCheckpoint(JSON.parse(schedule), date, deadline) ? 1 : 0;
+  });
+  connection.function('checkpoint_in_range', { deterministic: true, directOnly: true }, (schedule, deadline, from, to, unmarkedOnly) => {
+    for (const row of iterateControlCheckpoints(JSON.parse(schedule), { from, to, deadline })) {
+      if (row.scheduled && !(unmarkedOnly && row.mark)) {
+        return JSON.stringify({ date: row.date, marked: Boolean(row.mark) });
+      }
+    }
+    return null;
   });
   registeredConnections.add(connection);
 }
@@ -57,25 +66,52 @@ function searchConditions(filters, scope) {
   return { clauses, values };
 }
 
-function queryParts({ filters, sort, today, closed }, extraSortColumns) {
-  const scope = closed ? 'closed_at IS NOT NULL' : 'closed_at IS NULL';
-  const { clauses, values } = searchConditions(filters, scope);
-  const checkpointDate = !closed && filters.checkpoint === 'today' ? today ?? localDate() : '';
-  const overdue = !closed && filters.checkpoint === 'overdue';
-  if (closed && filters.checkpoint) {
-    clauses.push('0');
-  } else if (checkpointDate) {
+function checkpointBounds(filters) {
+  return { from: filters.checkpointFrom || DATE_LIMITS.MIN, to: filters.checkpointTo || DATE_LIMITS.MAX };
+}
+
+function checkpointConditions({ filters, today = localDate(), closed }, { clauses, values }) {
+  const hasRange = Boolean(filters.checkpointFrom || filters.checkpointTo);
+  if (closed) {
+    if (filters.checkpoint || hasRange) clauses.push('0');
+    return { checkpointDate: '', overdue: false, range: false };
+  }
+  const checkpointDate = filters.checkpoint === 'today' ? today : '';
+  const overdue = filters.checkpoint === 'overdue';
+  const { from, to } = checkpointBounds(filters);
+  const range = !checkpointDate && hasRange;
+  if (checkpointDate) {
+    if (checkpointDate < from || checkpointDate > to) clauses.push('0');
     clauses.push("control_schedule <> ''", 'control_date <= ?', `${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} >= ?`,
       `has_unmarked_instruction_checkpoint(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?) = 1`);
     values.push(checkpointDate, checkpointDate, checkpointDate);
-  } else if (overdue) {
-    clauses.push('status <> ?', "control_schedule <> ''");
-    values.push(INSTRUCTION_STATUS.COMPLETED, today ?? localDate());
+  } else if (range || overdue) {
+    clauses.push("control_schedule <> ''");
+    if (range) {
+      clauses.push('control_date <= ?', `${EFFECTIVE_INSTRUCTION_DEADLINE_SQL} >= ?`);
+      // The SELECT parameters for checkpoint_in_range precede the WHERE parameters.
+      values.unshift(from, to, Number(overdue));
+      values.push(to, from);
+    }
+    if (overdue) {
+      clauses.push('status <> ?');
+      values.push(INSTRUCTION_STATUS.COMPLETED, today);
+    }
   }
-  const checkpointOrder = overdue ? 'next_date' : closed || checkpointDate ? 'NULL' : NEXT_CHECKPOINT_SQL;
+  return { checkpointDate, overdue, range };
+}
+
+function queryParts(request, extraSortColumns) {
+  const { filters, sort, closed } = request;
+  const scope = closed ? 'closed_at IS NOT NULL' : 'closed_at IS NULL';
+  const conditions = searchConditions(filters, scope);
+  const { checkpointDate, overdue, range } = checkpointConditions(request, conditions);
+  const { clauses, values } = conditions;
+  const checkpointOrder = range || overdue ? 'next_date' : closed || checkpointDate ? 'NULL' : NEXT_CHECKPOINT_SQL;
+  const markColumn = range ? ', checkpointMarked' : '';
   return {
-    scope, where: `WHERE ${clauses.join(' AND ')}`, values, overdue, checkpointDate,
-    computedColumns: `${checkpointOrder} AS nextCheckpoint, ${CONTROL_FREQUENCY_SQL} AS controlFrequency`,
+    scope, where: `WHERE ${clauses.join(' AND ')}`, values, overdue, range, checkpointDate,
+    computedColumns: `${checkpointOrder} AS nextCheckpoint, ${CONTROL_FREQUENCY_SQL} AS controlFrequency${markColumn}`,
     order: orderBy(sort, extraSortColumns, checkpointOrder),
   };
 }
@@ -94,15 +130,26 @@ function todayPage(table, query, columns) {
     ${query.order}`;
 }
 
+// Materialize each schedule once for filtering, sorting and counting.
+function checkpointCandidates(query, from) {
+  if (query.range) return `matches AS MATERIALIZED (
+    SELECT id, checkpoint_in_range(control_schedule, ${EFFECTIVE_INSTRUCTION_DEADLINE_SQL}, ?, ?, ?) AS result ${from}
+  ), checkpoints AS (
+    SELECT id, json_extract(result, '$.date') AS next_date, json_extract(result, '$.marked') AS checkpointMarked
+    FROM matches WHERE result IS NOT NULL
+  ),`;
+  if (query.overdue) return `checkpoints AS MATERIALIZED (
+    SELECT id, ${NEXT_CHECKPOINT_SQL} AS next_date ${from}
+  ),`;
+  return '';
+}
+
 // Rank narrow keys before loading the page's full records. An instruction forms its own group.
-// Materializing the overdue date keeps the JSON calculation shared by the filter, sort and total.
 function rankedSelect({ table, groupColumn = 'id' }, query, columns, pagination) {
   const from = `FROM ${table} ${query.where}`;
-  const candidates = query.overdue ? `checkpoints AS MATERIALIZED (
-    SELECT id, ${NEXT_CHECKPOINT_SQL} AS next_date ${from}
-  ),` : '';
-  const source = query.overdue ? `FROM checkpoints JOIN ${table} USING (id) WHERE next_date < ?` : from;
-  const date = query.overdue ? 'next_date,' : '';
+  const candidates = checkpointCandidates(query, from);
+  const source = candidates ? `FROM checkpoints JOIN ${table} USING (id)${query.overdue ? ' WHERE next_date < ?' : ''}` : from;
+  const date = query.range ? 'next_date, checkpointMarked,' : query.overdue ? 'next_date,' : '';
   return `WITH ${candidates}
     ordered AS (
       SELECT id, ${date} ${groupColumn} AS group_key, ROW_NUMBER() OVER (${query.order}) AS row_position ${source}
@@ -141,7 +188,7 @@ export function controlListQuery(database, request, config, { short = false } = 
     const pagination = paged ? 'LIMIT ? OFFSET ?' : '';
     const pageValues = paged ? [request.limit, request.offset] : [];
     const todayInstructions = paged && query.checkpointDate && !groupColumn;
-    if (groupColumn || query.overdue || todayInstructions) {
+    if (groupColumn || query.overdue || query.range || todayInstructions) {
       const select = todayInstructions ? todayPage(table, query, columns) : rankedSelect(config, query, columns, pagination);
       const rows = connection.prepare(select).all(...query.values, ...pageValues);
       // The left join preserves the count even when the requested page is empty.

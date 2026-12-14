@@ -171,7 +171,20 @@ export async function verifyRegistry(driver, fixture, { generation, created, ove
     }];
   }))`);
 
-  await applyCheckpointFilter('overdue', 1);
+  const checkpointRange = '[data-filter=checkpointFrom], [data-filter=checkpointTo]';
+  await openFilters();
+  await fill(checkpointRange, { 0: today, 1: today });
+  await click('Применить', '.registry-filters button');
+  await wait("document.querySelector('.registry-count')?.textContent === '2'");
+  assert.deepEqual(await visibleCheckpoints(), {
+    [created.instructionNumber]: { date: today, overdue: false },
+    'К-0': { date: today, overdue: false },
+  });
+  await openFilters();
+  await fill(checkpointRange, { 0: '', 1: '' });
+  await fill(checkpointFilter, { 0: 'overdue' });
+  await click('Применить', '.registry-filters button');
+  await wait("document.querySelector('.registry-count')?.textContent === '1'");
   assert.deepEqual(await js(`[...document.querySelector('${checkpointFilter}').options]
     .filter(option => option.value).map(option => [option.value, option.textContent.trim()])`), [
     ['overdue', 'Просрочено'], ['today', 'На сегодня'],

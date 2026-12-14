@@ -1,5 +1,5 @@
 import { computed, reactive, shallowRef } from 'vue';
-import { emptyFilters } from '../../../../shared/registry.js';
+import { emptyFilters, hasInvalidDateRange } from '../../../../shared/controlRequests.js';
 
 export function createControlFilters(appliedFilters, apply) {
   const draftFilters = reactive(emptyFilters());
@@ -15,7 +15,7 @@ export function createControlFilters(appliedFilters, apply) {
   }
 
   function applyFilters() {
-    if (draftFilters.deadlineFrom && draftFilters.deadlineTo && draftFilters.deadlineFrom > draftFilters.deadlineTo) {
+    if (hasInvalidDateRange(draftFilters)) {
       filterError.value = 'Дата «с» не может быть позже даты «по».';
       return false;
     }

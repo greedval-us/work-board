@@ -10,6 +10,7 @@ import { createDialogMotion } from '../../../ui/dialogMotion.js';
 import { useAppStore } from '../../../app/appStore.js';
 import { useControlCardStore } from '../state/controlCardStore.js';
 import ExportOpenWarning from '../../../ui/ExportOpenWarning.vue';
+import ExtensionDate from '../../control/components/ExtensionDate.vue';
 
 const groups = [
   { title: 'Реквизиты документа', fields: [
@@ -94,6 +95,7 @@ onBeforeUnmount(() => { motion.dispose(); report.reset(); });
                   <option value="">Не указано</option>
                   <option v-for="option in app.registryOptions[field.name]" :key="option" :value="option">{{ option }}</option>
                 </select>
+                <ExtensionDate v-else-if="field.name === 'extendedUntil'" v-model="fields.extendedUntil" />
                 <input v-else v-model="fields[field.name]" :name="field.name" :type="field.type || 'text'" :maxlength="field.type === 'date' ? undefined : CONTROL_CARD_FIELD_LIMITS[field.name]" />
               </label>
             </div>

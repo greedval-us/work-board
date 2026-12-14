@@ -40,6 +40,8 @@ export async function verifyPlanning(driver, { today, renamedSelections }, gener
   await wait(`document.activeElement === document.querySelector('${field(1, 'planItem')}')`);
   assert.deepEqual(await leftFields(1), ['activity', 'executionMark']);
   assert.deepEqual(await js(`[...document.querySelectorAll('${row(1)} .registry-instruction-document [name]')].map(input => input.value)`), ['', '']);
+  await click('Открыть', `${row(1)} .registry-extension-open`);
+  assert.equal(await js(`document.querySelector('${field(0, 'extendedUntil')}') === null`), true);
   assert.deepEqual(await js(`[...document.querySelectorAll('${row(1)} .registry-instruction-control [name]')].map(input => input.value)`),
     ['', '', '', '', '', '']);
   await fillRow(1, { ...execution, ...items[0] });

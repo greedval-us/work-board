@@ -18,6 +18,8 @@ export async function verifyControlCard(driver, fixture, { generation, created, 
   const controlCardSave = `${controlCardDialog} .registry-control-card-save`;
   await click('Ф‑21 в Word', '.registry-instruction-dialog .registry-control-card-open');
   await wait(`Boolean(document.querySelector('${controlCardDialog}'))`);
+  assert.equal(await js(`document.querySelector('${controlCardDialog} [name=extendedUntil]') === null`), true);
+  await js(`document.querySelector('${controlCardDialog} .registry-extension-open').click()`);
   const prefilledReport = await js(`Object.fromEntries([...document.querySelectorAll('${controlCardDialog} form [name]')]
     .map(field => [field.name, field.value]))`);
   assert.equal(prefilledReport.instructionNumber, created.instructionNumber);

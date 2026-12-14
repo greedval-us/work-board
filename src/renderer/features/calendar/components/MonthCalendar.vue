@@ -106,28 +106,28 @@ function registerButton(date, element) {
       >
         <span class="calendar-date-heading">
           <span v-if="day.planCount" class="calendar-date-count calendar-plan-count" :class="{ 'calendar-plan-overdue': day.overduePlans }" :title="day.planLabel">
-            <CalendarCheck :size="15" aria-hidden="true" />{{ day.planCount }}
+            <CalendarCheck aria-hidden="true" />{{ day.planCount }}
           </span>
           <span class="calendar-date-number">{{ day.day }}</span>
         </span>
         <span class="calendar-date-events">
-          <span v-if="day.controls" class="calendar-date-count" :class="`calendar-tone-${day.controlTone}`" :title="`Контроли: ${day.controls}`"><FileText :size="17" aria-hidden="true" />{{ day.controls }}</span>
+          <span v-if="day.controls" class="calendar-date-count" :class="`calendar-tone-${day.controlTone}`" :title="`Контроли: ${day.controls}`"><FileText aria-hidden="true" />{{ day.controls }}</span>
           <span v-if="day.hasTasks" class="calendar-date-count" :class="day.tasks ? 'calendar-tone-info' : 'calendar-tone-success'"
             :title="day.tasks ? `Невыполненные задачи: ${day.tasks}` : `Выполненные задачи: ${day.completedTasks}`">
-            <ListTodo :size="17" aria-hidden="true" />{{ day.tasks || day.completedTasks }}
+            <ListTodo aria-hidden="true" />{{ day.tasks || day.completedTasks }}
           </span>
-          <span v-if="day.checkpoints" class="calendar-date-count calendar-date-checkpoint" :class="`calendar-tone-${day.checkpointTone}`" :title="`Промежуточные сроки без отметки: ${day.checkpoints}`"><Flag :size="17" aria-hidden="true" />{{ day.checkpoints }}</span>
-          <span v-if="day.completedCheckpoints" class="calendar-date-count calendar-date-checkpoint calendar-date-checkpoint-marked calendar-tone-success" :title="`Промежуточные сроки с отметкой: ${day.completedCheckpoints}`"><Check :size="17" aria-hidden="true" />{{ day.completedCheckpoints }}</span>
+          <span v-if="day.checkpoints" class="calendar-date-count calendar-date-checkpoint" :class="`calendar-tone-${day.checkpointTone}`" :title="`Промежуточные сроки без отметки: ${day.checkpoints}`"><Flag aria-hidden="true" />{{ day.checkpoints }}</span>
+          <span v-if="day.completedCheckpoints" class="calendar-date-count calendar-date-checkpoint calendar-date-checkpoint-marked calendar-tone-success" :title="`Промежуточные сроки с отметкой: ${day.completedCheckpoints}`"><Check aria-hidden="true" />{{ day.completedCheckpoints }}</span>
         </span>
       </button>
     </div>
     <div class="calendar-month-caption">
       <div class="calendar-month-legend">
-        <span><FileText :size="15" aria-hidden="true" />Контроли</span>
-        <span><ListTodo :size="15" aria-hidden="true" />Задачи</span>
-        <span><Flag :size="15" aria-hidden="true" />Промежуточные сроки</span>
-        <span><Check :size="15" class="calendar-tone-success" aria-hidden="true" />С отметкой</span>
-        <span v-if="planningEnabled" class="calendar-plan-legend"><CalendarCheck :size="15" aria-hidden="true" />Сроки и проверки планов</span>
+        <span><FileText aria-hidden="true" />Контроли</span>
+        <span><ListTodo aria-hidden="true" />Задачи</span>
+        <span><Flag aria-hidden="true" />Промежуточные сроки</span>
+        <span><Check class="calendar-tone-success" aria-hidden="true" />С отметкой</span>
+        <span v-if="planningEnabled" class="calendar-plan-legend"><CalendarCheck aria-hidden="true" />Сроки и проверки планов</span>
       </div>
       <span v-if="loading" role="status">Обновление…</span>
     </div>

@@ -40,6 +40,8 @@ function reportParameters(report, { reportType, filters, sort }, exportedDate) {
     ['Действующий срок по', filters.deadlineTo ? formatDate(filters.deadlineTo) : 'Все'],
     ['Исполнитель', filters.executor || 'Все'], ['Статус', INSTRUCTION_STATUSES[filters.status] || 'Все'],
     ['Промежуточный контроль', filters.checkpoint ? `${CHECKPOINT_FILTER_LABELS[filters.checkpoint]} (${formatDate(exportedDate)})` : 'Все'],
+    ...(filters.checkpointFrom ? [['Промежуточный контроль с', formatDate(filters.checkpointFrom)]] : []),
+    ...(filters.checkpointTo ? [['Промежуточный контроль по', formatDate(filters.checkpointTo)]] : []),
     ['Текст отметки', filters.executionMark || 'Все'],
     ['Сортировка', `${report.columns.find(column => column.key === sort.field)?.label ?? 'Статус'}: ${sort.direction === 'asc' ? 'по возрастанию' : 'по убыванию'}`],
   ];
@@ -54,7 +56,7 @@ export function prepareControlWorkbook(workbook, { rows, normalized, exportedAt,
     autoFilter: true,
     format: item => formatRow(item, normalized.reportType),
     decorate(row, item) {
-      if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && isControlOverdue(item.nextCheckpoint, exportedDate, item.status, item.closedAt)) {
+      if (normalized.reportType === REGISTRY_REPORT_TYPE.FULL && !item.checkpointMarked && isControlOverdue(item.nextCheckpoint, exportedDate, item.status, item.closedAt)) {
         row.getCell('nextCheckpoint').font = { ...row.font, color: { argb: config.OVERDUE_TEXT_COLOR } };
       }
     },

@@ -6,6 +6,7 @@ import { INSTRUCTION_STATUS } from '../../../shared/constants/registry.js';
 import { INSTRUCTION_OPTION_LABELS } from '../../../shared/constants/settings.js';
 import { useAppStore } from '../../app/appStore.js';
 import ControlScheduleEditor from './schedule/ControlScheduleEditor.vue';
+import ExtensionDate from './components/ExtensionDate.vue';
 
 const form = defineModel({ type: Object, required: true });
 const props = defineProps({
@@ -72,7 +73,7 @@ defineExpose({ focusSelectedDate: () => scheduleEditor.value?.focusSelectedDate(
           </select>
         </label>
         <label class="registry-field"><span>Срок исполнения *</span><input v-model="form.deadline" name="deadline" type="date" required /></label>
-        <label class="registry-field"><span>Продлён до</span><input v-model="form.extendedUntil" name="extendedUntil" type="date" :min="form.deadline || undefined" /></label>
+        <label class="registry-field"><span>Продлён до</span><ExtensionDate v-model="form.extendedUntil" :min="form.deadline" /></label>
       </fieldset>
       <ControlScheduleEditor ref="scheduleEditor" v-model="form.controlSchedule" :today="props.today" :control-date="form.controlDate"
         :deadline="effectiveDeadline(form)" :selected-date="props.selectedCheckpoint" :disabled="props.disabled"

@@ -144,6 +144,9 @@ export async function setupRegistry(driver, fixture) {
     const selector = `.registry-form-grid select[name="${field}"]`;
     await wait(`[...document.querySelector(${JSON.stringify(selector)})?.options ?? []].some(option => option.value === ${JSON.stringify(option)})`);
   }
+  assert.equal(await js("document.querySelector('[name=extendedUntil]') === null"), true);
+  await click('Открыть', '.registry-instruction-dialog .registry-extension-open');
+  await wait("document.activeElement.name === 'extendedUntil'");
   await fillInstruction({
     controlDate: addCalendarDays(originalDeadline, -1), incomingNumber: '0017', instructionNumber: '0001/К', deadline: originalDeadline, title: 'Проверить отчёт',
     extendedUntil: addCalendarDays(originalDeadline, -1),
