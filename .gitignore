@@ -106,3 +106,8 @@ GEMINI.md
 /.github/agents/
 /.github/instructions/
 /.github/prompts/
+
+# Shared project instructions and local Codex state
+!/AGENTS.md
+/.codex-rules/
+/AGENTS.local.md
